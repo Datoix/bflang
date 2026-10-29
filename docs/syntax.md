@@ -10,8 +10,13 @@ See [`examples/minimal.bfl`](../examples/minimal.bfl) (living showcase).
 fun main() -> uint8
     mut uint8 n = 0;
     uint8 base = 1;
-    for mut uint8 i = 0; i != 3; i = i + 1
-        n = n + base;
+    mut bool ok = true;
+    while ok
+        if n < 3
+            n = n + base;
+        else
+            ok = false;
+        end
     end
     if n == 3
         n = n + 10;
@@ -36,18 +41,21 @@ Assignment  := Ident "=" Expression ";"
 If          := "if" Condition Statement* [ "else" Statement* ] "end"
 While       := "while" Condition Statement* "end"
 For         := "for" Declaration Condition ";" AssignmentNoSemi Statement* "end"
-Condition   := Primary ( "==" | "!=" ) Primary
+Condition   := Comparison | BoolPrimary
+Comparison  := Primary ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Primary
 Expression  := Primary { "+" Primary }
-Primary     := Uint8Literal | Ident
+Primary     := Uint8Literal | BoolLiteral | Ident
+BoolLiteral := "true" | "false"
 ```
 
 - Entry for codegen must be `main() -> uint8`.
-- Locals are `uint8` only; immutable by default, `mut` required to assign.
-- `for` init is a full declaration (ends with `;`); step is an assignment without `;`.
+- Locals: `uint8` or `bool` (immutable by default; `mut` to assign). `for` init is `uint8` only.
+- Ordering compares (`<`/`>`/`<=`/`>=`) require uint8 operands. Bool conditions use a bool primary or any comparison.
+- Bool values are tape 0/1.
 - No `then` keyword; each `if` / `while` / `for` closes with its own `end`.
 - `//` line comments are skipped by the lexer.
 - Optional `;` after function `end`.
 
 ### Not yet
 
-`<`/`>`/`<=`/`>=`, `and`/`or`, bool locals, arrays, structs, modules, I/O.
+`and`/`or`, other arithmetic, arrays, structs, modules, I/O.
