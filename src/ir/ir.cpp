@@ -411,10 +411,8 @@ struct Lowering {
                              "variable index requires array length <= 256");
             return false;
         }
-        // Value in scratch1; index in zero_probe; match uses index_flag.
-        copy_cell(scratch1, scratch0);  // scratch0 only as value hold? No — CopyCell temp.
-        // Re-eval value into a cell CopyCell won't use as temp: use break-safe zero_probe after
-        // moving value aside via cond_cell (idle between statements).
+        // Hold the value in cond_cell (idle between statements). Do not park it in
+        // scratch0 — CopyCell uses scratch0 as its temporary and would corrupt it.
         copy_cell(scratch1, cond_cell);
         if (!eval_into(index, zero_probe)) {
             return false;
