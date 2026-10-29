@@ -1,0 +1,24 @@
+// First single-digit Fibonacci terms: 0 1 1 2 3 5 8
+fun main() -> uint8
+    mut uint8 a = 0;
+    mut uint8 b = 1;
+    mut uint8 c = 0;
+    mut uint8 n = 0;
+
+    print a + '0';
+    print ' ';
+    print b + '0';
+    print ' ';
+
+    // Emit five more terms while they stay < 10.
+    while n < 5
+        c = a + b;
+        print c + '0';
+        print ' ';
+        a = b;
+        b = c;
+        n = n + 1;
+    end
+    print '\n';
+    b
+end

@@ -1,0 +1,56 @@
+// Sieve of Eratosthenes for primes in 2..30. Prints them and returns the count.
+fun print_u8(uint8 n) -> void
+    mut uint8 tens = 0;
+    mut uint8 rest = 0;
+    rest = n;
+    if rest < 10
+        print rest + '0';
+    else
+        while rest >= 10
+            rest = rest - 10;
+            tens = tens + 1;
+        end
+        print tens + '0';
+        print rest + '0';
+    end
+end
+
+fun main() -> uint8
+    // mark[i] == 1 means i is still a candidate prime (i in 0..30).
+    mut uint8[31] mark = [
+        0, 0, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1
+    ];
+    mut uint8 p = 2;
+    mut uint8 j = 0;
+    mut uint8 count = 0;
+    mut uint8 flag = 0;
+
+    while p < 31
+        flag = mark[p];
+        if flag == 1
+            // Start at 2*p without multiply: p + p.
+            j = p + p;
+            while j < 31
+                mark[j] = 0;
+                j = j + p;
+            end
+        end
+        p = p + 1;
+    end
+
+    p = 2;
+    while p < 31
+        flag = mark[p];
+        if flag == 1
+            print_u8(p);
+            print ' ';
+            count = count + 1;
+        end
+        p = p + 1;
+    end
+    print '\n';
+    count
+end

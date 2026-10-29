@@ -1,0 +1,35 @@
+// Bubble-sort six digits and print the sorted line.
+fun main() -> uint8
+    mut uint8[6] a = [5, 2, 9, 1, 7, 3];
+    mut uint8 i = 0;
+    mut uint8 j = 0;
+    mut uint8 j1 = 0;
+    mut uint8 tmp = 0;
+    mut uint8 left = 0;
+    mut uint8 right = 0;
+
+    while i < 5
+        j = 0;
+        while j < 5
+            j1 = j + 1;
+            left = a[j];
+            right = a[j1];
+            if left > right
+                tmp = left;
+                a[j] = right;
+                a[j1] = tmp;
+            end
+            j = j + 1;
+        end
+        i = i + 1;
+    end
+
+    j = 0;
+    while j < 6
+        print a[j] + '0';
+        print ' ';
+        j = j + 1;
+    end
+    print '\n';
+    a[0]
+end
