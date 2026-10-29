@@ -1,8 +1,15 @@
 #pragma once
 
 /// @file interpreter.hpp
-/// Runs Brainfuck against a `Tape`. Streams are injected so tests can fake I/O;
-/// used by `bflangbf` and compile→run tests.
+/// Fast Brainfuck runtime: source is compiled to RLE bytecode with O(1) bracket
+/// jumps, then executed against a `Tape`.
+///
+/// Semantics:
+/// - Cells are `uint8_t` and wrap on overflow/underflow.
+/// - `>` grows the tape; `<` at cell 0 fails the run.
+/// - `,` at EOF sets the current cell to 0.
+/// - Non-command characters are ignored.
+/// - Unbalanced `[]` fails before any execution.
 
 #include "bflang/bf/tape.hpp"
 
@@ -15,10 +22,13 @@ namespace bflang {
 struct Interpreter {
     explicit Interpreter(Tape tape = Tape{});
 
-    /// Ignore non-command characters. Return false on unbalanced `[]` or a
-    /// runtime policy failure. Stub: always true, no execution yet.
+    /// Compile and run `program`. Returns false on unbalanced brackets or
+    /// pointer underflow (`<` past the left edge).
     [[nodiscard]] bool run(std::string_view program, std::istream& in,
                            std::ostream& out);
+
+    /// Tape after the last successful or failed `run` (useful in tests).
+    [[nodiscard]] const Tape& tape() const noexcept;
 
 private:
     Tape tape_;

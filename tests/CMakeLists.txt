@@ -2,6 +2,7 @@ include(Catch)
 
 add_executable(bflang_tests
     smoke/compile_smoke.cpp
+    bf/interpreter_tests.cpp
 )
 
 target_link_libraries(bflang_tests
