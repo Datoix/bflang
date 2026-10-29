@@ -1,0 +1,24 @@
+# Build
+build/
+cmake-build-*/
+out/
+compile_commands.json
+
+# CMake / IDE
+.cache/
+.idea/
+*.user
+*.swp
+*~
+.DS_Store
+
+# FetchContent / deps (also covered by build/; kept for out-of-tree layouts)
+_deps/
+
+# Compiled objects
+*.o
+*.a
+*.so
+*.dylib
+*.exe
+a.out

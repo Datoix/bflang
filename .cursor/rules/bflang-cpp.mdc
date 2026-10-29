@@ -1,0 +1,14 @@
+---
+description: bflang C++20 — struct over class, 4-space indent, meaningful extensive comments, Catch2
+alwaysApply: true
+---
+
+# bflang project rules
+
+- C++20, modern standard library; clarity over speed.
+- Use `struct`, not `class`, for user-defined types (`private:` when needed).
+- Indent with 4 spaces in all file types (including CMake).
+- Comment important modules/types/members/params extensively — no empty filler,
+  no restating names.
+- Tests with Catch2; targets `bflang`, `bflangc`, `bflangbf`, `bflang_tests`.
+- Full detail: follow the project skill `.cursor/skills/bflang-cpp/SKILL.md`.
