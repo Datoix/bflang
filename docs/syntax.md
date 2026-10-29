@@ -14,8 +14,8 @@ fun main() -> uint8
     while ok
         if n < 3
             n = n + base;
-            print n + 48;
-            print 10;
+            print n + '0';
+            print '\n';
         else
             ok = false;
         end
@@ -29,7 +29,7 @@ fun main() -> uint8
 end
 ```
 
-Compiles to Brainfuck that leaves the function result in tape cell 0. `print` writes one byte (BF `.`); `n + 48` is the ASCII digit.
+Compiles to Brainfuck that leaves the function result in tape cell 0. `print` writes one byte (BF `.`). Char literals are uint8 values (`'0'` is 48, `'\n'` is 10).
 
 ### Grammar (implemented)
 
@@ -48,12 +48,16 @@ Read        := "read" Ident ";"
 Condition   := Comparison | BoolPrimary
 Comparison  := Primary ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Primary
 Expression  := Primary { "+" Primary }
-Primary     := Uint8Literal | BoolLiteral | Ident
+Primary     := Uint8Literal | CharLiteral | BoolLiteral | Ident
 BoolLiteral := "true" | "false"
+CharLiteral := "'" CharBody "'"
+CharBody    := plain char | "\" ( "n" | "t" | "r" | "\" | "'" | "0" )
 ```
 
 - Entry for codegen must be `main() -> uint8`.
 - Locals: `uint8` or `bool` (immutable by default; `mut` to assign). `for` init is `uint8` only.
+- Char literals are uint8 byte values (no separate `char` type yet).
+- Escapes: `\n` `\t` `\r` `\\` `\'` `\0`.
 - `print` emits one stdout byte from the expression value (BF `.`).
 - `read` stores one stdin byte into an existing `mut uint8` (BF `,`; EOF → 0).
 - Ordering compares require uint8 operands. Bool conditions use a bool primary or any comparison.
@@ -70,4 +74,4 @@ cmake --build build
 
 ### Not yet
 
-`and`/`or`, other arithmetic, arrays, structs, modules, string literals.
+`and`/`or`, other arithmetic, arrays, structs, modules, string literals, `char` type keyword.
