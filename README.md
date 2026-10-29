@@ -17,8 +17,17 @@ cmake --build build
 
 Binaries land in `build/src/`:
 
-- `bflangc` — compile `.bfl` → Brainfuck (stdout or file)
-- `bflangbf` — run Brainfuck
+- `bflangc` — compile `.bfl` → Brainfuck on stdout
+- `bflangbf` — run a `.bf` file (stdin/stdout)
+
+## Run an example
+
+```bash
+./build/src/bflangc examples/minimal.bfl > /tmp/minimal.bf
+./build/src/bflangbf /tmp/minimal.bf
+```
+
+Showcase prints ASCII digits `1`, `2`, `3` (each on its own line) while counting, then finishes with tape cell 0 = 13.
 
 ## Test
 
@@ -39,9 +48,5 @@ ctest --test-dir build --output-on-failure
 ## Language
 
 Living showcase (all current features): [`examples/minimal.bfl`](examples/minimal.bfl).
-
-```bash
-./build/src/bflangc examples/minimal.bfl
-```
 
 See [docs/syntax.md](docs/syntax.md).
