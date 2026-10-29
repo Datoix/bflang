@@ -1,14 +1,16 @@
 ---
 name: bflang-cpp
 description: >-
-  Coding and git conventions for the bflang C++20 project (language → Brainfuck
-  compiler and interpreter). Use when writing or editing source, headers, CMake,
-  tests, commits, or when the user asks about style, structure, or comments.
+  Always-on coding and git conventions for the bflang C++20 project (language →
+  Brainfuck compiler and interpreter). Apply on every change in this repository:
+  source, headers, CMake, tests, docs, examples, commits, style, structure, or
+  comments. Single source of truth (no separate .cursor/rules).
 ---
 
 # bflang C++ conventions
 
-Apply these rules on every change in this repository.
+Apply these conventions on every change in this repository. This skill replaces
+project `.cursor/rules`; do not reintroduce a parallel alwaysApply rule file.
 
 ## Language and quality
 
@@ -70,7 +72,7 @@ type(scope): short summary
 Prefer a single subject line. Body only if needed to list concrete files/APIs.
 
 **Split when it matters.** On “commit”, use a few commits if the diff mixes concerns —
-especially **feat/fix/test code** vs **docs(skills)/docs(syntax)/rules**. Do not put
+especially **feat/fix/test code** vs **docs(skills)/docs(syntax)**. Do not put
 skill or syntax-doc-only edits inside a `feat` commit. Do not over-split (avoid a
 commit per file); 2–3 logical commits is usually enough.
 
