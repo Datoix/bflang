@@ -16,4 +16,5 @@ alwaysApply: true
   Targets: `bflang`, `bflangc`, `bflangbf`, `bflang_tests`.
 - Commits: `type(scope): summary` — minimal, what changed only. No slop, no
   `Phase N` / MVP / filler bodies. e.g. `feat(frontend): add lexer and parser for fun main`.
+  Split feat/fix/test from docs(skills)/syntax when mixed; a few commits, not dozens.
 - Full detail: follow the project skill `.cursor/skills/bflang-cpp/SKILL.md`.
