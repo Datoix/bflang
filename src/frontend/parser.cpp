@@ -174,8 +174,7 @@ bool Parser::starts_statement() const {
 }
 
 std::optional<Expression> Parser::parse_array_literal() {
-    Expression expression;
-    expression.kind = ExpressionKind::ArrayLiteral;
+    Expression expression{.kind = ExpressionKind::ArrayLiteral};
     advance();  // [
     if (match(TokenKind::RBracket)) {
         error_at(peek(), "array literal cannot be empty");
@@ -207,10 +206,10 @@ std::optional<Expression> Parser::parse_primary() {
         if (!operand) {
             return std::nullopt;
         }
-        Expression expression;
-        expression.kind = ExpressionKind::Negate;
-        expression.right = std::make_unique<Expression>(std::move(*operand));
-        return expression;
+        return Expression{
+            .kind = ExpressionKind::Negate,
+            .right = std::make_unique<Expression>(std::move(*operand)),
+        };
     }
     if (check(TokenKind::Uint8Literal)) {
         const Token& lit = advance();
@@ -222,10 +221,10 @@ std::optional<Expression> Parser::parse_primary() {
             error_at(lit, "uint8 literal out of range (0..255)");
             return std::nullopt;
         }
-        Expression expression;
-        expression.kind = ExpressionKind::Uint8Literal;
-        expression.uint8_value = static_cast<std::uint8_t>(value);
-        return expression;
+        return Expression{
+            .kind = ExpressionKind::Uint8Literal,
+            .uint8_value = static_cast<std::uint8_t>(value),
+        };
     }
     if (check(TokenKind::CharLiteral)) {
         const Token& lit = advance();
@@ -265,26 +264,25 @@ std::optional<Expression> Parser::parse_primary() {
             error_at(lit, "invalid character literal");
             return std::nullopt;
         }
-        Expression expression;
-        expression.kind = ExpressionKind::CharLiteral;
-        expression.uint8_value = value;
-        return expression;
+        return Expression{
+            .kind = ExpressionKind::CharLiteral,
+            .uint8_value = value,
+        };
     }
     if (match(TokenKind::KwTrue)) {
-        Expression expression;
-        expression.kind = ExpressionKind::BoolLiteral;
-        expression.bool_value = true;
-        return expression;
+        return Expression{
+            .kind = ExpressionKind::BoolLiteral,
+            .bool_value = true,
+        };
     }
     if (match(TokenKind::KwFalse)) {
-        Expression expression;
-        expression.kind = ExpressionKind::BoolLiteral;
-        expression.bool_value = false;
-        return expression;
+        return Expression{
+            .kind = ExpressionKind::BoolLiteral,
+            .bool_value = false,
+        };
     }
     if (check(TokenKind::Ident)) {
-        Expression expression;
-        expression.name = std::string{advance().text};
+        Expression expression{.name = std::string{advance().text}};
         if (match(TokenKind::LBracket)) {
             auto index = parse_expression();
             if (!index) {
@@ -342,11 +340,11 @@ std::optional<Expression> Parser::parse_expression() {
         if (!right) {
             return std::nullopt;
         }
-        Expression binary;
-        binary.kind = kind;
-        binary.left = std::make_unique<Expression>(std::move(*left));
-        binary.right = std::make_unique<Expression>(std::move(*right));
-        left = std::move(binary);
+        left = Expression{
+            .kind = kind,
+            .left = std::make_unique<Expression>(std::move(*left)),
+            .right = std::make_unique<Expression>(std::move(*right)),
+        };
     }
     return left;
 }
@@ -383,11 +381,11 @@ std::optional<Expression> Parser::parse_condition() {
     if (!right) {
         return std::nullopt;
     }
-    Expression comparison;
-    comparison.kind = kind;
-    comparison.left = std::make_unique<Expression>(std::move(*left));
-    comparison.right = std::make_unique<Expression>(std::move(*right));
-    return comparison;
+    return Expression{
+        .kind = kind,
+        .left = std::make_unique<Expression>(std::move(*left)),
+        .right = std::make_unique<Expression>(std::move(*right)),
+    };
 }
 
 std::optional<Statement> Parser::parse_declaration() {
@@ -569,43 +567,42 @@ std::optional<Statement> Parser::parse_for() {
 }
 
 std::optional<Statement> Parser::parse_print() {
-    Statement statement;
-    statement.kind = StatementKind::Print;
     advance();  // print
     auto value = parse_expression();
     if (!value) {
         return std::nullopt;
     }
-    statement.expression = std::move(*value);
     if (!expect(TokenKind::Semi, "expected ';' after print")) {
         return std::nullopt;
     }
-    return statement;
+    return Statement{
+        .kind = StatementKind::Print,
+        .expression = std::move(*value),
+    };
 }
 
 std::optional<Statement> Parser::parse_read() {
-    Statement statement;
-    statement.kind = StatementKind::Read;
     advance();  // read
     if (!check(TokenKind::Ident)) {
         error_at(peek(), "expected variable name after read");
         return std::nullopt;
     }
-    statement.name = std::string{advance().text};
+    std::string name{advance().text};
     if (!expect(TokenKind::Semi, "expected ';' after read")) {
         return std::nullopt;
     }
-    return statement;
+    return Statement{
+        .kind = StatementKind::Read,
+        .name = std::move(name),
+    };
 }
 
 std::optional<Statement> Parser::parse_break() {
-    Statement statement;
-    statement.kind = StatementKind::Break;
     advance();  // break
     if (!expect(TokenKind::Semi, "expected ';' after break")) {
         return std::nullopt;
     }
-    return statement;
+    return Statement{.kind = StatementKind::Break};
 }
 
 std::optional<Statement> Parser::parse_statement() {
@@ -639,10 +636,10 @@ std::optional<Statement> Parser::parse_statement() {
         if (!expect(TokenKind::Semi, "expected ';' after call")) {
             return std::nullopt;
         }
-        Statement statement;
-        statement.kind = StatementKind::ExpressionStatement;
-        statement.expression = std::move(*call);
-        return statement;
+        return Statement{
+            .kind = StatementKind::ExpressionStatement,
+            .expression = std::move(*call),
+        };
     }
     if (starts_assignment()) {
         return parse_assignment(true);
@@ -652,20 +649,21 @@ std::optional<Statement> Parser::parse_statement() {
 }
 
 std::optional<Parameter> Parser::parse_parameter() {
-    Parameter parameter;
-    parameter.is_mutable = match(TokenKind::KwMut);
+    const bool is_mutable = match(TokenKind::KwMut);
     const auto type = parse_type();
     if (!type) {
         return std::nullopt;
     }
-    parameter.type = type->first;
-    parameter.array_length = type->second;
     if (!check(TokenKind::Ident)) {
         error_at(peek(), "expected parameter name");
         return std::nullopt;
     }
-    parameter.name = std::string{advance().text};
-    return parameter;
+    return Parameter{
+        .is_mutable = is_mutable,
+        .type = type->first,
+        .array_length = type->second,
+        .name = std::string{advance().text},
+    };
 }
 
 std::optional<FunctionDefinition> Parser::parse_function() {
@@ -721,8 +719,10 @@ std::optional<FunctionDefinition> Parser::parse_function() {
     }
 
     if (function.return_type == TypeName::Void) {
-        function.result.kind = ExpressionKind::Uint8Literal;
-        function.result.uint8_value = 0;
+        function.result = Expression{
+            .kind = ExpressionKind::Uint8Literal,
+            .uint8_value = 0,
+        };
     } else {
         auto result = parse_expression();
         if (!result) {
