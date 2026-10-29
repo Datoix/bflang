@@ -35,4 +35,17 @@ ctest --test-dir build --output-on-failure
 | `include/bflang/` | Public headers |
 | `src/` | Library implementation + CLI tools |
 | `tests/` | Catch2 tests |
-| `examples/` | Sample `.bfl` / `.bf` programs (later) |
+| `examples/` | Sample `.bfl` programs |
+| `docs/syntax.md` | What the frontend currently accepts |
+
+## Language (Phase 1)
+
+Minimal program (lexer + parser only so far):
+
+```bfl
+fun main() -> uint8
+    42
+end
+```
+
+See [docs/syntax.md](docs/syntax.md).

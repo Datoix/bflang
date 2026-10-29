@@ -1,0 +1,56 @@
+/// @file lexer_tests.cpp
+/// Phase-1 lexer coverage for the minimal program tokens.
+
+#include "bflang/common/diagnostics.hpp"
+#include "bflang/frontend/lexer.hpp"
+#include "bflang/frontend/token.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <vector>
+
+namespace {
+
+[[nodiscard]] std::vector<bflang::Token> lex(std::string_view source) {
+    bflang::Diagnostics diagnostics;
+    bflang::Lexer lexer{source, "test.bfl", diagnostics};
+    auto tokens = lexer.tokenize();
+    REQUIRE_FALSE(diagnostics.has_errors());
+    return tokens;
+}
+
+}  // namespace
+
+TEST_CASE("lexer tokenizes minimal main program", "[frontend][lexer]") {
+    constexpr std::string_view source = R"(fun main() -> uint8
+    42
+end)";
+
+    const auto tokens = lex(source);
+    REQUIRE(tokens.size() >= 9);
+    CHECK(tokens[0].kind == bflang::TokenKind::KwFun);
+    CHECK(tokens[1].kind == bflang::TokenKind::Ident);
+    CHECK(tokens[1].text == "main");
+    CHECK(tokens[2].kind == bflang::TokenKind::LParen);
+    CHECK(tokens[3].kind == bflang::TokenKind::RParen);
+    CHECK(tokens[4].kind == bflang::TokenKind::Arrow);
+    CHECK(tokens[5].kind == bflang::TokenKind::KwUint8);
+    CHECK(tokens[6].kind == bflang::TokenKind::Uint8Lit);
+    CHECK(tokens[6].text == "42");
+    CHECK(tokens[7].kind == bflang::TokenKind::KwEnd);
+    CHECK(tokens.back().kind == bflang::TokenKind::EndOfFile);
+}
+
+TEST_CASE("lexer skips line comments", "[frontend][lexer]") {
+    const auto tokens = lex("// hi\nfun main() -> void\n0\nend");
+    CHECK(tokens[0].kind == bflang::TokenKind::KwFun);
+    CHECK(tokens[5].kind == bflang::TokenKind::KwVoid);
+}
+
+TEST_CASE("lexer accepts optional end semicolon as Semi token",
+          "[frontend][lexer]") {
+    const auto tokens = lex("fun main() -> uint8\n1\nend;");
+    REQUIRE(tokens.size() >= 10);
+    CHECK(tokens[7].kind == bflang::TokenKind::KwEnd);
+    CHECK(tokens[8].kind == bflang::TokenKind::Semi);
+}

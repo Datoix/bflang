@@ -1,31 +1,42 @@
 #pragma once
 
 /// @file lexer.hpp
-/// Characters → tokens. Reports lexical errors via `Diagnostics`; does not
-/// interpret grammar.
+/// Characters → tokens. Skips whitespace and `//` comments.
 
 #include "bflang/common/diagnostics.hpp"
 #include "bflang/frontend/token.hpp"
 
+#include <cstddef>
 #include <string_view>
 #include <vector>
 
 namespace bflang {
 
-/// Tokenizer over one source buffer.
 struct Lexer {
-    /// `source` and `filename` must outlive `tokenize()`. `diagnostics` must
-    /// outlive this lexer.
     Lexer(std::string_view source, std::string_view filename,
           Diagnostics& diagnostics);
 
-    /// Full scan ending with `TokenKind::EndOfFile`. Stub: EOF only.
+    /// Full scan ending with `TokenKind::EndOfFile`.
     [[nodiscard]] std::vector<Token> tokenize();
 
 private:
+    [[nodiscard]] bool at_end() const noexcept;
+    [[nodiscard]] char peek() const noexcept;
+    char advance() noexcept;
+    void skip_trivia();
+    [[nodiscard]] SourceLocation here() const noexcept;
+    void emit_error(std::string_view message);
+
+    [[nodiscard]] Token make(TokenKind kind, std::size_t begin) const;
+    [[nodiscard]] Token lex_ident_or_keyword(std::size_t begin);
+    [[nodiscard]] Token lex_number(std::size_t begin);
+
     std::string_view source_;
     std::string_view filename_;
     Diagnostics& diagnostics_;
+    std::size_t index_ = 0;
+    std::size_t line_ = 1;
+    std::size_t column_ = 1;
 };
 
 }  // namespace bflang

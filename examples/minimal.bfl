@@ -1,0 +1,4 @@
+// Smallest valid-ish Phase-1 program: main returns a literal.
+fun main() -> uint8
+    42
+end
