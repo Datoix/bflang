@@ -120,3 +120,10 @@ TEST_CASE("lexer tokenizes control flow and comparisons", "[frontend][lexer]") {
     CHECK(tokens[12].kind == bflang::TokenKind::KwPrint);
     CHECK(tokens[13].kind == bflang::TokenKind::KwRead);
 }
+
+TEST_CASE("lexer tokenizes minus and arrow", "[frontend][lexer]") {
+    const auto tokens = lex("-> - +");
+    CHECK(tokens[0].kind == bflang::TokenKind::Arrow);
+    CHECK(tokens[1].kind == bflang::TokenKind::Minus);
+    CHECK(tokens[2].kind == bflang::TokenKind::Plus);
+}

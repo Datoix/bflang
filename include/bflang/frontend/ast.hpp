@@ -22,6 +22,8 @@ enum class ExpressionKind {
     BoolLiteral,
     Variable,
     Add,
+    Sub,     ///< Binary `left - right`.
+    Negate,  ///< Unary `-right`.
     Equal,
     NotEqual,
     Less,
@@ -30,7 +32,7 @@ enum class ExpressionKind {
     GreaterEqual,
 };
 
-/// Value-producing node (literals, variable, `+`, comparisons).
+/// Value-producing node (literals, variable, `+`/`-`, comparisons).
 struct Expression {
     ExpressionKind kind = ExpressionKind::Uint8Literal;
     std::uint8_t uint8_value = 0;

@@ -167,12 +167,19 @@ struct Lowering {
 
     [[nodiscard]] bool is_uint8_operand(const Expression& expression) {
         if (expression.kind == ExpressionKind::Uint8Literal ||
-            expression.kind == ExpressionKind::CharLiteral) {
+            expression.kind == ExpressionKind::CharLiteral ||
+            expression.kind == ExpressionKind::Negate) {
             return true;
         }
         if (expression.kind == ExpressionKind::Variable) {
             const auto it = locals.find(expression.name);
             return it != locals.end() && it->second.type == TypeName::Uint8;
+        }
+        if (expression.kind == ExpressionKind::Add ||
+            expression.kind == ExpressionKind::Sub) {
+            return expression.left && expression.right &&
+                   is_uint8_operand(*expression.left) &&
+                   is_uint8_operand(*expression.right);
         }
         return false;
     }
@@ -184,14 +191,11 @@ struct Lowering {
             case ExpressionKind::BoolLiteral:
             case ExpressionKind::Variable:
                 return true;
+            case ExpressionKind::Negate:
+                return expression.right && expression_ok(*expression.right);
             case ExpressionKind::Add:
+            case ExpressionKind::Sub:
                 if (!expression.left || !expression.right) {
-                    return false;
-                }
-                if (expression.left->kind == ExpressionKind::Add ||
-                    expression.right->kind == ExpressionKind::Add) {
-                    diagnostics.emit(DiagnosticSeverity::Error, {},
-                                     "only simple additions are supported");
                     return false;
                 }
                 return expression_ok(*expression.left) &&
@@ -268,8 +272,8 @@ struct Lowering {
         }
     }
 
-    [[nodiscard]] bool eval_add(const Expression& expression,
-                                std::size_t dest_cell) {
+    [[nodiscard]] bool eval_add_or_sub(const Expression& expression,
+                                       std::size_t dest_cell, bool subtract) {
         const Expression& left = *expression.left;
         const Expression& right = *expression.right;
 
@@ -279,49 +283,36 @@ struct Lowering {
         };
 
         if (is_byte_lit(left.kind) && is_byte_lit(right.kind)) {
-            set_immediate(dest_cell,
-                          static_cast<std::uint8_t>(left.uint8_value +
-                                                    right.uint8_value));
+            const std::uint8_t value =
+                subtract ? static_cast<std::uint8_t>(left.uint8_value -
+                                                     right.uint8_value)
+                         : static_cast<std::uint8_t>(left.uint8_value +
+                                                     right.uint8_value);
+            set_immediate(dest_cell, value);
             return true;
         }
 
-        if (left.kind == ExpressionKind::Variable && is_byte_lit(right.kind)) {
-            const auto cell = lookup(left.name);
-            if (!cell) {
-                return false;
-            }
-            copy_cell(*cell, dest_cell);
+        if (!eval_into(left, dest_cell)) {
+            return false;
+        }
+        if (is_byte_lit(right.kind)) {
             go_to(dest_cell);
-            add_immediate(right.uint8_value);
-            return true;
-        }
-
-        if (is_byte_lit(left.kind) && right.kind == ExpressionKind::Variable) {
-            const auto cell = lookup(right.name);
-            if (!cell) {
-                return false;
+            if (subtract) {
+                sub_immediate(right.uint8_value);
+            } else {
+                add_immediate(right.uint8_value);
             }
-            copy_cell(*cell, dest_cell);
-            go_to(dest_cell);
-            add_immediate(left.uint8_value);
             return true;
         }
-
-        if (left.kind == ExpressionKind::Variable &&
-            right.kind == ExpressionKind::Variable) {
-            const auto left_cell = lookup(left.name);
-            const auto right_cell = lookup(right.name);
-            if (!left_cell || !right_cell) {
-                return false;
-            }
-            copy_cell(*left_cell, dest_cell);
-            add_cell(*right_cell, dest_cell);
-            return true;
+        if (!eval_into(right, scratch1)) {
+            return false;
         }
-
-        diagnostics.emit(DiagnosticSeverity::Error, {},
-                         "unsupported addition shape");
-        return false;
+        if (subtract) {
+            subtract_into(scratch1, dest_cell);
+        } else {
+            add_cell(scratch1, dest_cell);
+        }
+        return true;
     }
 
     [[nodiscard]] bool lower_assignment(const std::string& name,
@@ -489,7 +480,21 @@ bool Lowering::eval_into(const Expression& expression, std::size_t dest_cell) {
             return true;
         }
         case ExpressionKind::Add:
-            return eval_add(expression, dest_cell);
+            return eval_add_or_sub(expression, dest_cell, false);
+        case ExpressionKind::Sub:
+            return eval_add_or_sub(expression, dest_cell, true);
+        case ExpressionKind::Negate: {
+            if (!expression.right || !eval_into(*expression.right, dest_cell)) {
+                return false;
+            }
+            // dest = 0 - dest (uint8 wrap). Keep operand in scratch2 first —
+            // dest may be scratch1.
+            copy_cell(dest_cell, scratch2);
+            set_immediate(scratch1, 0);
+            subtract_into(scratch2, scratch1);
+            copy_cell(scratch1, dest_cell);
+            return true;
+        }
         case ExpressionKind::Equal:
         case ExpressionKind::NotEqual:
         case ExpressionKind::Less:
@@ -606,6 +611,8 @@ std::optional<IrModule> lower_to_ir(const Program& program,
     if (!lowering.eval_into(function.result, 0)) {
         return std::nullopt;
     }
+    // Leave the BF pointer on the result cell for the interpreter / callers.
+    lowering.go_to(0);
     if (diagnostics.has_errors()) {
         return std::nullopt;
     }
