@@ -83,3 +83,64 @@ TEST_CASE("codegen adds two locals", "[codegen]") {
     a + b
 end)") == 15);
 }
+
+TEST_CASE("codegen runs while loop", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 i = 0;
+    while i != 3
+        i = i + 1;
+    end
+    i
+end)") == 3);
+}
+
+TEST_CASE("codegen runs for loop", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 n = 0;
+    for mut uint8 i = 0; i != 4; i = i + 1
+        n = n + 1;
+    end
+    n
+end)") == 4);
+}
+
+TEST_CASE("codegen takes if then branch", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 x = 1;
+    if x == 1
+        x = 9;
+    else
+        x = 2;
+    end
+    x
+end)") == 9);
+}
+
+TEST_CASE("codegen takes if else branch", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 x = 1;
+    if x == 0
+        x = 9;
+    else
+        x = 2;
+    end
+    x
+end)") == 2);
+}
+
+TEST_CASE("codegen runs examples/minimal.bfl showcase", "[codegen]") {
+    const std::string source = R"(fun main() -> uint8
+    mut uint8 n = 0;
+    uint8 base = 1;
+    for mut uint8 i = 0; i != 3; i = i + 1
+        n = n + base;
+    end
+    if n == 3
+        n = n + 10;
+    else
+        n = 0;
+    end
+    n
+end)";
+    CHECK(run_main_literal(source) == 13);
+}

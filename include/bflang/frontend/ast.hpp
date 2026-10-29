@@ -20,9 +20,11 @@ enum class ExpressionKind {
     Uint8Literal,
     Variable,
     Add,
+    Equal,
+    NotEqual,
 };
 
-/// Value-producing node (literal, variable, or `a + b`).
+/// Value-producing node (literal, variable, `+`, `==`, `!=`).
 struct Expression {
     ExpressionKind kind = ExpressionKind::Uint8Literal;
     std::uint8_t uint8_value = 0;
@@ -34,15 +36,26 @@ struct Expression {
 enum class StatementKind {
     Declaration,
     Assignment,
+    If,
+    While,
+    For,
 };
 
-/// Side-effecting construct ending with `;` (declare or assign).
+/// Declaration, assignment, or control-flow statement.
 struct Statement {
     StatementKind kind = StatementKind::Declaration;
     bool is_mutable = false;
     TypeName type = TypeName::Uint8;
     std::string name;
     Expression expression;
+
+    Expression condition;
+    std::vector<Statement> then_body;
+    std::vector<Statement> else_body;
+
+    /// For-loop step target and RHS (`i = i + 1`).
+    std::string step_name;
+    Expression step_expression;
 };
 
 struct FunctionDefinition {

@@ -1,7 +1,10 @@
 #pragma once
 
 /// @file ir.hpp
-/// Intermediate representation (IR) between the AST and Brainfuck.
+/// Public IR types and `lower_to_ir` (AST → IR).
+///
+/// Pipeline role: sits between the frontend AST and Brainfuck text.
+/// Instructions talk about absolute tape cells; codegen turns them into `><+-[]`.
 
 #include "bflang/common/diagnostics.hpp"
 #include "bflang/frontend/ast.hpp"
@@ -12,17 +15,16 @@
 
 namespace bflang {
 
+/// One tape-oriented operation. Flat list — control flow is `LoopOpen`/`LoopClose`.
 enum class IrInstructionKind {
-    /// Move tape pointer to absolute `source_cell`.
-    GoToCell,
-    /// Clear the current cell (`[-]`).
-    ClearCell,
-    /// Add `immediate` to the current cell.
-    AddImmediate,
-    /// Non-destructive copy: destination_cell = source_cell (uses scratch).
-    CopyCell,
-    /// Non-destructive add: destination_cell += source_cell (uses scratch).
-    AddCell,
+    GoToCell,       ///< Move pointer to `source_cell`.
+    ClearCell,      ///< `[-]` on the current cell.
+    AddImmediate,   ///< `+` × `immediate` on the current cell.
+    SubImmediate,   ///< `-` × `immediate` on the current cell.
+    CopyCell,       ///< `destination_cell = source_cell` (uses scratch).
+    AddCell,        ///< `destination_cell += source_cell` (uses scratch).
+    LoopOpen,       ///< `[` — pointer must already be on the loop cell.
+    LoopClose,      ///< `]` — pointer must already be on the loop cell.
 };
 
 struct IrInstruction {
@@ -32,11 +34,15 @@ struct IrInstruction {
     std::uint8_t immediate = 0;
 };
 
+/// Lowered program ready for Brainfuck emission.
 struct IrModule {
     std::vector<IrInstruction> instructions;
+    /// First scratch cell; codegen uses this (and the next few) as temps.
+    /// Locals occupy `0 .. scratch_cell-1`.
     std::size_t scratch_cell = 0;
 };
 
+/// AST → IR. Rejects non-`main() -> uint8` and unsupported shapes via diagnostics.
 [[nodiscard]] std::optional<IrModule> lower_to_ir(const Program& program,
                                                   Diagnostics& diagnostics);
 

@@ -1,3 +1,6 @@
+/// @file compile.cpp
+/// Wires the pipeline; no lowering or BF logic lives here.
+
 #include "bflang/compile.hpp"
 
 #include "bflang/codegen/brainfuck.hpp"

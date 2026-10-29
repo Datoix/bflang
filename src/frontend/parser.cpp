@@ -1,10 +1,21 @@
 #include "bflang/frontend/parser.hpp"
 
+#include <array>
 #include <charconv>
+#include <initializer_list>
 #include <string>
 #include <utility>
 
 namespace bflang {
+namespace {
+
+constexpr std::array<std::pair<TokenKind, TypeName>, 3> kTypeKeywords{{
+    {TokenKind::KwUint8, TypeName::Uint8},
+    {TokenKind::KwVoid, TypeName::Void},
+    {TokenKind::KwBool, TypeName::Bool},
+}};
+
+}  // namespace
 
 Parser::Parser(std::span<const Token> tokens, Diagnostics& diagnostics)
     : tokens_(tokens), diagnostics_(diagnostics) {}
@@ -22,6 +33,15 @@ const Token& Parser::peek_next() const {
 
 bool Parser::check(TokenKind kind) const {
     return peek().kind == kind;
+}
+
+bool Parser::check_any(std::initializer_list<TokenKind> kinds) const {
+    for (const TokenKind kind : kinds) {
+        if (check(kind)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 const Token& Parser::advance() {
@@ -53,26 +73,28 @@ void Parser::error_at(const Token& token, std::string_view message) {
 }
 
 std::optional<TypeName> Parser::parse_type() {
-    if (match(TokenKind::KwUint8)) {
-        return TypeName::Uint8;
-    }
-    if (match(TokenKind::KwVoid)) {
-        return TypeName::Void;
-    }
-    if (match(TokenKind::KwBool)) {
-        return TypeName::Bool;
+    for (const auto& [token_kind, type] : kTypeKeywords) {
+        if (match(token_kind)) {
+            return type;
+        }
     }
     error_at(peek(), "expected type name");
     return std::nullopt;
 }
 
 bool Parser::starts_declaration() const {
-    return check(TokenKind::KwMut) || check(TokenKind::KwUint8) ||
-           check(TokenKind::KwVoid) || check(TokenKind::KwBool);
+    return check_any({TokenKind::KwMut, TokenKind::KwUint8, TokenKind::KwVoid,
+                      TokenKind::KwBool});
 }
 
 bool Parser::starts_assignment() const {
     return check(TokenKind::Ident) && peek_next().kind == TokenKind::Equal;
+}
+
+bool Parser::starts_statement() const {
+    return starts_declaration() || starts_assignment() ||
+           check_any(
+               {TokenKind::KwIf, TokenKind::KwWhile, TokenKind::KwFor});
 }
 
 std::optional<Expression> Parser::parse_primary() {
@@ -120,6 +142,31 @@ std::optional<Expression> Parser::parse_expression() {
     return left;
 }
 
+std::optional<Expression> Parser::parse_condition() {
+    auto left = parse_primary();
+    if (!left) {
+        return std::nullopt;
+    }
+    ExpressionKind kind = ExpressionKind::Equal;
+    if (match(TokenKind::EqualEqual)) {
+        kind = ExpressionKind::Equal;
+    } else if (match(TokenKind::BangEqual)) {
+        kind = ExpressionKind::NotEqual;
+    } else {
+        error_at(peek(), "expected '==' or '!=' in condition");
+        return std::nullopt;
+    }
+    auto right = parse_primary();
+    if (!right) {
+        return std::nullopt;
+    }
+    Expression comparison;
+    comparison.kind = kind;
+    comparison.left = std::make_unique<Expression>(std::move(*left));
+    comparison.right = std::make_unique<Expression>(std::move(*right));
+    return comparison;
+}
+
 std::optional<Statement> Parser::parse_declaration() {
     Statement statement;
     statement.kind = StatementKind::Declaration;
@@ -152,7 +199,7 @@ std::optional<Statement> Parser::parse_declaration() {
     return statement;
 }
 
-std::optional<Statement> Parser::parse_assignment() {
+std::optional<Statement> Parser::parse_assignment(bool require_semicolon) {
     Statement statement;
     statement.kind = StatementKind::Assignment;
     statement.name = std::string{advance().text};
@@ -164,10 +211,145 @@ std::optional<Statement> Parser::parse_assignment() {
         return std::nullopt;
     }
     statement.expression = std::move(*value);
-    if (!expect(TokenKind::Semi, "expected ';' after assignment")) {
+    if (require_semicolon &&
+        !expect(TokenKind::Semi, "expected ';' after assignment")) {
         return std::nullopt;
     }
     return statement;
+}
+
+std::optional<std::vector<Statement>> Parser::parse_statement_list_until(
+    TokenKind stop0, TokenKind stop1) {
+    std::vector<Statement> statements;
+    while (starts_statement()) {
+        auto statement = parse_statement();
+        if (!statement) {
+            return std::nullopt;
+        }
+        statements.push_back(std::move(*statement));
+    }
+    if (!check(stop0) && !check(stop1)) {
+        error_at(peek(), "expected statement or block end");
+        return std::nullopt;
+    }
+    return statements;
+}
+
+std::optional<Statement> Parser::parse_if() {
+    Statement statement;
+    statement.kind = StatementKind::If;
+    advance();  // if
+    auto condition = parse_condition();
+    if (!condition) {
+        return std::nullopt;
+    }
+    statement.condition = std::move(*condition);
+
+    auto then_body =
+        parse_statement_list_until(TokenKind::KwElse, TokenKind::KwEnd);
+    if (!then_body) {
+        return std::nullopt;
+    }
+    statement.then_body = std::move(*then_body);
+
+    if (match(TokenKind::KwElse)) {
+        auto else_body =
+            parse_statement_list_until(TokenKind::KwEnd, TokenKind::KwEnd);
+        if (!else_body) {
+            return std::nullopt;
+        }
+        statement.else_body = std::move(*else_body);
+    }
+    if (!expect(TokenKind::KwEnd, "expected 'end' after if")) {
+        return std::nullopt;
+    }
+    return statement;
+}
+
+std::optional<Statement> Parser::parse_while() {
+    Statement statement;
+    statement.kind = StatementKind::While;
+    advance();  // while
+    auto condition = parse_condition();
+    if (!condition) {
+        return std::nullopt;
+    }
+    statement.condition = std::move(*condition);
+
+    auto body = parse_statement_list_until(TokenKind::KwEnd, TokenKind::KwEnd);
+    if (!body) {
+        return std::nullopt;
+    }
+    statement.then_body = std::move(*body);
+    if (!expect(TokenKind::KwEnd, "expected 'end' after while")) {
+        return std::nullopt;
+    }
+    return statement;
+}
+
+std::optional<Statement> Parser::parse_for() {
+    Statement statement;
+    statement.kind = StatementKind::For;
+    advance();  // for
+
+    auto init = parse_declaration();
+    if (!init) {
+        return std::nullopt;
+    }
+    statement.is_mutable = init->is_mutable;
+    statement.type = init->type;
+    statement.name = init->name;
+    statement.expression = std::move(init->expression);
+
+    auto condition = parse_condition();
+    if (!condition) {
+        return std::nullopt;
+    }
+    statement.condition = std::move(*condition);
+    if (!expect(TokenKind::Semi, "expected ';' after for condition")) {
+        return std::nullopt;
+    }
+
+    if (!starts_assignment()) {
+        error_at(peek(), "expected assignment in for step");
+        return std::nullopt;
+    }
+    auto step = parse_assignment(false);
+    if (!step) {
+        return std::nullopt;
+    }
+    statement.step_name = step->name;
+    statement.step_expression = std::move(step->expression);
+
+    auto body = parse_statement_list_until(TokenKind::KwEnd, TokenKind::KwEnd);
+    if (!body) {
+        return std::nullopt;
+    }
+    statement.then_body = std::move(*body);
+    if (!expect(TokenKind::KwEnd, "expected 'end' after for")) {
+        return std::nullopt;
+    }
+    return statement;
+}
+
+std::optional<Statement> Parser::parse_statement() {
+    if (check(TokenKind::KwIf)) {
+        return parse_if();
+    }
+    if (check(TokenKind::KwWhile)) {
+        return parse_while();
+    }
+    if (check(TokenKind::KwFor)) {
+        return parse_for();
+    }
+    if (starts_declaration()) {
+        return parse_declaration();
+    }
+    if (starts_assignment()) {
+        return parse_assignment(true);
+    }
+    error_at(peek(), "expected statement");
+    return std::nullopt;
 }
 
 std::optional<FunctionDefinition> Parser::parse_function() {
@@ -197,20 +379,12 @@ std::optional<FunctionDefinition> Parser::parse_function() {
     }
     function.return_type = *return_type;
 
-    while (starts_declaration() || starts_assignment()) {
-        if (starts_declaration()) {
-            auto statement = parse_declaration();
-            if (!statement) {
-                return std::nullopt;
-            }
-            function.statements.push_back(std::move(*statement));
-        } else {
-            auto statement = parse_assignment();
-            if (!statement) {
-                return std::nullopt;
-            }
-            function.statements.push_back(std::move(*statement));
+    while (starts_statement()) {
+        auto statement = parse_statement();
+        if (!statement) {
+            return std::nullopt;
         }
+        function.statements.push_back(std::move(*statement));
     }
 
     auto result = parse_expression();

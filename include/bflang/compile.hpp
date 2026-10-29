@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file compile.hpp
-/// Source → Brainfuck: lex, parse, lower IR, emit BF.
+/// Driver API: `.bfl` source → Brainfuck text (lex → parse → lower → emit).
 
 #include "bflang/common/diagnostics.hpp"
 

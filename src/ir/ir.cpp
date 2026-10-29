@@ -1,8 +1,19 @@
+/// @file ir.cpp
+/// AST → IR implementation.
+///
+/// `Lowering` (anonymous namespace) is the private worker behind `lower_to_ir`:
+/// name→cell map, emit helpers, expression eval, and control-flow patterns.
+/// Not in the header on purpose — callers only need `lower_to_ir` / `IrModule`.
+///
+/// Tape layout after planning locals: `[locals…][scratch0…][cond][else_flag]`.
+
 #include "bflang/ir/ir.hpp"
 
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace bflang {
 namespace {
@@ -12,10 +23,19 @@ struct LocalBinding {
     bool is_mutable = false;
 };
 
+/// Mutable lowering state while walking one function body.
 struct Lowering {
     Diagnostics& diagnostics;
     std::unordered_map<std::string, LocalBinding> locals;
     IrModule module;
+
+    // Scratch band (absolute indices). scratch0 is also IrModule::scratch_cell.
+    std::size_t scratch0 = 0;  ///< CopyCell / AddCell temp (codegen).
+    std::size_t scratch1 = 0;  ///< Compare left working cell.
+    std::size_t scratch2 = 0;  ///< Compare right working cell.
+    std::size_t scratch3 = 0;  ///< Compare / bool invert flag.
+    std::size_t cond_cell = 0;   ///< while / if condition (0 or 1).
+    std::size_t else_flag = 0;   ///< if/else: 1 until then-branch runs.
 
     void emit(IrInstruction instruction) {
         module.instructions.push_back(instruction);
@@ -35,6 +55,12 @@ struct Lowering {
         }
     }
 
+    void sub_immediate(std::uint8_t value) {
+        if (value != 0) {
+            emit(IrInstruction{IrInstructionKind::SubImmediate, 0, 0, value});
+        }
+    }
+
     void set_immediate(std::size_t cell, std::uint8_t value) {
         go_to(cell);
         clear();
@@ -49,6 +75,47 @@ struct Lowering {
 
     void add_cell(std::size_t from, std::size_t to) {
         emit(IrInstruction{IrInstructionKind::AddCell, from, to, 0});
+    }
+
+    void loop_open() { emit(IrInstruction{IrInstructionKind::LoopOpen, 0, 0, 0}); }
+
+    void loop_close() {
+        emit(IrInstruction{IrInstructionKind::LoopClose, 0, 0, 0});
+    }
+
+    /// target -= amount_cell; amount_cell cleared. Uses uint8 wrap.
+    void subtract_into(std::size_t amount_cell, std::size_t target) {
+        go_to(amount_cell);
+        loop_open();
+        sub_immediate(1);
+        go_to(target);
+        sub_immediate(1);
+        go_to(amount_cell);
+        loop_close();
+    }
+
+    /// dest = 1 if cell == 0 else 0. Destroys cell. Uses scratch3 as flag.
+    void is_zero_into(std::size_t cell, std::size_t dest) {
+        set_immediate(scratch3, 1);
+        go_to(cell);
+        loop_open();
+        set_immediate(scratch3, 0);
+        go_to(cell);
+        clear();
+        loop_close();
+        copy_cell(scratch3, dest);
+    }
+
+    /// Invert 0/1 in place using scratch3.
+    void invert_bool(std::size_t cell) {
+        set_immediate(scratch3, 1);
+        go_to(cell);
+        loop_open();
+        set_immediate(scratch3, 0);
+        go_to(cell);
+        clear();
+        loop_close();
+        copy_cell(scratch3, cell);
     }
 
     [[nodiscard]] std::optional<std::size_t> lookup(const std::string& name) {
@@ -67,11 +134,14 @@ struct Lowering {
             case ExpressionKind::Variable:
                 return true;
             case ExpressionKind::Add:
+            case ExpressionKind::Equal:
+            case ExpressionKind::NotEqual:
                 if (!expression.left || !expression.right) {
                     return false;
                 }
-                if (expression.left->kind == ExpressionKind::Add ||
-                    expression.right->kind == ExpressionKind::Add) {
+                if (expression.kind == ExpressionKind::Add &&
+                    (expression.left->kind == ExpressionKind::Add ||
+                     expression.right->kind == ExpressionKind::Add)) {
                     diagnostics.emit(DiagnosticSeverity::Error, {},
                                      "only simple additions are supported");
                     return false;
@@ -83,81 +153,264 @@ struct Lowering {
     }
 
     [[nodiscard]] bool eval_into(const Expression& expression,
-                                 std::size_t dest_cell) {
-        if (!expression_ok(expression)) {
+                                 std::size_t dest_cell);
+
+    [[nodiscard]] bool eval_compare(const Expression& expression,
+                                    std::size_t dest_cell) {
+        if (!expression.left || !expression.right) {
             return false;
         }
+        if (!eval_into(*expression.left, scratch1)) {
+            return false;
+        }
+        if (!eval_into(*expression.right, scratch2)) {
+            return false;
+        }
+        // scratch1 -= scratch2 → 0 iff equal (uint8 wrap).
+        subtract_into(scratch2, scratch1);
+        is_zero_into(scratch1, dest_cell);
+        if (expression.kind == ExpressionKind::NotEqual) {
+            invert_bool(dest_cell);
+        }
+        return true;
+    }
 
-        switch (expression.kind) {
-            case ExpressionKind::Uint8Literal:
-                set_immediate(dest_cell, expression.uint8_value);
-                return true;
+    [[nodiscard]] bool eval_add(const Expression& expression,
+                                std::size_t dest_cell) {
+        const Expression& left = *expression.left;
+        const Expression& right = *expression.right;
 
-            case ExpressionKind::Variable: {
-                const auto cell = lookup(expression.name);
-                if (!cell) {
-                    return false;
-                }
-                copy_cell(*cell, dest_cell);
-                return true;
-            }
+        if (left.kind == ExpressionKind::Uint8Literal &&
+            right.kind == ExpressionKind::Uint8Literal) {
+            set_immediate(dest_cell,
+                          static_cast<std::uint8_t>(left.uint8_value +
+                                                    right.uint8_value));
+            return true;
+        }
 
-            case ExpressionKind::Add: {
-                const Expression& left = *expression.left;
-                const Expression& right = *expression.right;
-
-                if (left.kind == ExpressionKind::Uint8Literal &&
-                    right.kind == ExpressionKind::Uint8Literal) {
-                    set_immediate(dest_cell,
-                                  static_cast<std::uint8_t>(left.uint8_value +
-                                                            right.uint8_value));
-                    return true;
-                }
-
-                if (left.kind == ExpressionKind::Variable &&
-                    right.kind == ExpressionKind::Uint8Literal) {
-                    const auto cell = lookup(left.name);
-                    if (!cell) {
-                        return false;
-                    }
-                    copy_cell(*cell, dest_cell);
-                    go_to(dest_cell);
-                    add_immediate(right.uint8_value);
-                    return true;
-                }
-
-                if (left.kind == ExpressionKind::Uint8Literal &&
-                    right.kind == ExpressionKind::Variable) {
-                    const auto cell = lookup(right.name);
-                    if (!cell) {
-                        return false;
-                    }
-                    copy_cell(*cell, dest_cell);
-                    go_to(dest_cell);
-                    add_immediate(left.uint8_value);
-                    return true;
-                }
-
-                if (left.kind == ExpressionKind::Variable &&
-                    right.kind == ExpressionKind::Variable) {
-                    const auto left_cell = lookup(left.name);
-                    const auto right_cell = lookup(right.name);
-                    if (!left_cell || !right_cell) {
-                        return false;
-                    }
-                    copy_cell(*left_cell, dest_cell);
-                    add_cell(*right_cell, dest_cell);
-                    return true;
-                }
-
-                diagnostics.emit(DiagnosticSeverity::Error, {},
-                                 "unsupported addition shape");
+        if (left.kind == ExpressionKind::Variable &&
+            right.kind == ExpressionKind::Uint8Literal) {
+            const auto cell = lookup(left.name);
+            if (!cell) {
                 return false;
             }
+            copy_cell(*cell, dest_cell);
+            go_to(dest_cell);
+            add_immediate(right.uint8_value);
+            return true;
+        }
+
+        if (left.kind == ExpressionKind::Uint8Literal &&
+            right.kind == ExpressionKind::Variable) {
+            const auto cell = lookup(right.name);
+            if (!cell) {
+                return false;
+            }
+            copy_cell(*cell, dest_cell);
+            go_to(dest_cell);
+            add_immediate(left.uint8_value);
+            return true;
+        }
+
+        if (left.kind == ExpressionKind::Variable &&
+            right.kind == ExpressionKind::Variable) {
+            const auto left_cell = lookup(left.name);
+            const auto right_cell = lookup(right.name);
+            if (!left_cell || !right_cell) {
+                return false;
+            }
+            copy_cell(*left_cell, dest_cell);
+            add_cell(*right_cell, dest_cell);
+            return true;
+        }
+
+        diagnostics.emit(DiagnosticSeverity::Error, {},
+                         "unsupported addition shape");
+        return false;
+    }
+
+    [[nodiscard]] bool lower_assignment(const std::string& name,
+                                        const Expression& expression) {
+        const auto it = locals.find(name);
+        if (it == locals.end()) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "unknown variable");
+            return false;
+        }
+        if (!it->second.is_mutable) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "cannot assign to immutable variable");
+            return false;
+        }
+        return eval_into(expression, it->second.cell);
+    }
+
+    [[nodiscard]] bool lower_declaration(const Statement& statement) {
+        if (statement.type != TypeName::Uint8) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "only uint8 locals are supported");
+            return false;
+        }
+        const auto it = locals.find(statement.name);
+        if (it == locals.end()) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "internal: undeclared local");
+            return false;
+        }
+        return eval_into(statement.expression, it->second.cell);
+    }
+
+    [[nodiscard]] bool lower_statements(const std::vector<Statement>& statements);
+
+    [[nodiscard]] bool lower_while(
+        const Expression& condition, const std::vector<Statement>& body,
+        const std::function<bool()>* after_body = nullptr) {
+        if (!eval_into(condition, cond_cell)) {
+            return false;
+        }
+        go_to(cond_cell);
+        loop_open();
+        if (!lower_statements(body)) {
+            return false;
+        }
+        if (after_body != nullptr && !(*after_body)()) {
+            return false;
+        }
+        if (!eval_into(condition, cond_cell)) {
+            return false;
+        }
+        go_to(cond_cell);
+        loop_close();
+        return true;
+    }
+
+    [[nodiscard]] bool lower_if(const Statement& statement) {
+        if (!eval_into(statement.condition, cond_cell)) {
+            return false;
+        }
+        set_immediate(else_flag, 1);
+        go_to(cond_cell);
+        loop_open();
+        set_immediate(else_flag, 0);
+        if (!lower_statements(statement.then_body)) {
+            return false;
+        }
+        go_to(cond_cell);
+        clear();
+        loop_close();
+
+        go_to(else_flag);
+        loop_open();
+        if (!lower_statements(statement.else_body)) {
+            return false;
+        }
+        go_to(else_flag);
+        clear();
+        loop_close();
+        return true;
+    }
+
+    [[nodiscard]] bool lower_for(const Statement& statement) {
+        if (!lower_declaration(statement)) {
+            return false;
+        }
+        std::function<bool()> step = [&] {
+            return lower_assignment(statement.step_name,
+                                    statement.step_expression);
+        };
+        return lower_while(statement.condition, statement.then_body, &step);
+    }
+
+    [[nodiscard]] bool lower_statement(const Statement& statement) {
+        switch (statement.kind) {
+            case StatementKind::Declaration:
+                return lower_declaration(statement);
+            case StatementKind::Assignment:
+                return lower_assignment(statement.name, statement.expression);
+            case StatementKind::If:
+                return lower_if(statement);
+            case StatementKind::While:
+                return lower_while(statement.condition, statement.then_body);
+            case StatementKind::For:
+                return lower_for(statement);
         }
         return false;
     }
 };
+
+bool Lowering::eval_into(const Expression& expression, std::size_t dest_cell) {
+    if (!expression_ok(expression)) {
+        return false;
+    }
+    switch (expression.kind) {
+        case ExpressionKind::Uint8Literal:
+            set_immediate(dest_cell, expression.uint8_value);
+            return true;
+        case ExpressionKind::Variable: {
+            const auto cell = lookup(expression.name);
+            if (!cell) {
+                return false;
+            }
+            copy_cell(*cell, dest_cell);
+            return true;
+        }
+        case ExpressionKind::Add:
+            return eval_add(expression, dest_cell);
+        case ExpressionKind::Equal:
+        case ExpressionKind::NotEqual:
+            return eval_compare(expression, dest_cell);
+    }
+    return false;
+}
+
+bool Lowering::lower_statements(const std::vector<Statement>& statements) {
+    for (const Statement& statement : statements) {
+        if (!lower_statement(statement)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void collect_declarations(const std::vector<Statement>& statements,
+                          std::unordered_map<std::string, LocalBinding>& planned,
+                          Diagnostics& diagnostics, bool& ok) {
+    for (const Statement& statement : statements) {
+        if (statement.kind == StatementKind::Declaration ||
+            statement.kind == StatementKind::For) {
+            if (statement.type != TypeName::Uint8) {
+                diagnostics.emit(DiagnosticSeverity::Error, {},
+                                 "only uint8 locals are supported");
+                ok = false;
+                return;
+            }
+            if (planned.contains(statement.name)) {
+                diagnostics.emit(DiagnosticSeverity::Error, {},
+                                 "variable already declared");
+                ok = false;
+                return;
+            }
+            planned.emplace(statement.name,
+                            LocalBinding{planned.size(), statement.is_mutable});
+        }
+        if (statement.kind == StatementKind::If) {
+            collect_declarations(statement.then_body, planned, diagnostics, ok);
+            if (!ok) {
+                return;
+            }
+            collect_declarations(statement.else_body, planned, diagnostics, ok);
+            if (!ok) {
+                return;
+            }
+        } else if (statement.kind == StatementKind::While ||
+                   statement.kind == StatementKind::For) {
+            collect_declarations(statement.then_body, planned, diagnostics, ok);
+            if (!ok) {
+                return;
+            }
+        }
+    }
+}
 
 }  // namespace
 
@@ -181,55 +434,26 @@ std::optional<IrModule> lower_to_ir(const Program& program,
         return std::nullopt;
     }
 
-    // Pre-assign cell indices so scratch sits after all locals.
     std::unordered_map<std::string, LocalBinding> planned;
-    for (const Statement& statement : function.statements) {
-        if (statement.kind != StatementKind::Declaration) {
-            continue;
-        }
-        if (statement.type != TypeName::Uint8) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "only uint8 locals are supported");
-            return std::nullopt;
-        }
-        if (planned.contains(statement.name)) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "variable already declared");
-            return std::nullopt;
-        }
-        planned.emplace(statement.name,
-                        LocalBinding{planned.size(), statement.is_mutable});
+    bool ok = true;
+    collect_declarations(function.statements, planned, diagnostics, ok);
+    if (!ok) {
+        return std::nullopt;
     }
 
     Lowering lowering{diagnostics, {}, {}};
+    lowering.locals = planned;
     lowering.module.scratch_cell = planned.size();
+    lowering.scratch0 = planned.size();
+    lowering.scratch1 = planned.size() + 1;
+    lowering.scratch2 = planned.size() + 2;
+    lowering.scratch3 = planned.size() + 3;
+    lowering.cond_cell = planned.size() + 4;
+    lowering.else_flag = planned.size() + 5;
 
-    for (const Statement& statement : function.statements) {
-        if (statement.kind == StatementKind::Declaration) {
-            const LocalBinding binding = planned.at(statement.name);
-            lowering.locals.emplace(statement.name, binding);
-            if (!lowering.eval_into(statement.expression, binding.cell)) {
-                return std::nullopt;
-            }
-            continue;
-        }
-
-        const auto it = lowering.locals.find(statement.name);
-        if (it == lowering.locals.end()) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "unknown variable");
-            return std::nullopt;
-        }
-        if (!it->second.is_mutable) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "cannot assign to immutable variable");
-            return std::nullopt;
-        }
-        if (!lowering.eval_into(statement.expression, it->second.cell)) {
-            return std::nullopt;
-        }
+    if (!lowering.lower_statements(function.statements)) {
+        return std::nullopt;
     }
-
     if (!lowering.eval_into(function.result, 0)) {
         return std::nullopt;
     }

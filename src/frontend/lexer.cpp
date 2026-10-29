@@ -1,8 +1,54 @@
 #include "bflang/frontend/lexer.hpp"
 
+#include <array>
 #include <cctype>
+#include <string_view>
+#include <utility>
 
 namespace bflang {
+namespace {
+
+/// Keyword spellings → token kinds. Identifiers fall through as `Ident`.
+constexpr std::array<std::pair<std::string_view, TokenKind>, 10> kKeywords{{
+    {"fun", TokenKind::KwFun},
+    {"end", TokenKind::KwEnd},
+    {"uint8", TokenKind::KwUint8},
+    {"void", TokenKind::KwVoid},
+    {"bool", TokenKind::KwBool},
+    {"mut", TokenKind::KwMut},
+    {"if", TokenKind::KwIf},
+    {"else", TokenKind::KwElse},
+    {"while", TokenKind::KwWhile},
+    {"for", TokenKind::KwFor},
+}};
+
+[[nodiscard]] TokenKind keyword_or_ident(std::string_view text) {
+    for (const auto& [spelling, kind] : kKeywords) {
+        if (text == spelling) {
+            return kind;
+        }
+    }
+    return TokenKind::Ident;
+}
+
+/// One-character tokens with no lookahead (not `=`, `!`, or `-`).
+constexpr std::array<std::pair<char, TokenKind>, 4> kSingleCharTokens{{
+    {'(', TokenKind::LParen},
+    {')', TokenKind::RParen},
+    {';', TokenKind::Semi},
+    {'+', TokenKind::Plus},
+}};
+
+[[nodiscard]] const TokenKind* single_char_token(char ch) {
+    for (const auto& [glyph, kind] : kSingleCharTokens) {
+        if (ch == glyph) {
+            return &kind;
+        }
+    }
+    return nullptr;
+}
+
+}  // namespace
 
 Lexer::Lexer(std::string_view source, std::string_view filename,
              Diagnostics& diagnostics)
@@ -75,22 +121,8 @@ Token Lexer::lex_ident_or_keyword(std::size_t begin) {
         advance();
     }
     const std::string_view text = source_.substr(begin, index_ - begin);
-    TokenKind kind = TokenKind::Ident;
-    if (text == "fun") {
-        kind = TokenKind::KwFun;
-    } else if (text == "end") {
-        kind = TokenKind::KwEnd;
-    } else if (text == "uint8") {
-        kind = TokenKind::KwUint8;
-    } else if (text == "void") {
-        kind = TokenKind::KwVoid;
-    } else if (text == "bool") {
-        kind = TokenKind::KwBool;
-    } else if (text == "mut") {
-        kind = TokenKind::KwMut;
-    }
     Token token;
-    token.kind = kind;
+    token.kind = keyword_or_ident(text);
     token.text = text;
     // Approximate start location: column after consuming word.
     token.location =
@@ -137,29 +169,29 @@ std::vector<Token> Lexer::tokenize() {
             continue;
         }
 
-        if (ch == '(') {
+        if (const TokenKind* kind = single_char_token(ch); kind != nullptr) {
             advance();
-            tokens.push_back(make(TokenKind::LParen, begin));
-            continue;
-        }
-        if (ch == ')') {
-            advance();
-            tokens.push_back(make(TokenKind::RParen, begin));
-            continue;
-        }
-        if (ch == ';') {
-            advance();
-            tokens.push_back(make(TokenKind::Semi, begin));
+            tokens.push_back(make(*kind, begin));
             continue;
         }
         if (ch == '=') {
             advance();
-            tokens.push_back(make(TokenKind::Equal, begin));
+            if (peek() == '=') {
+                advance();
+                tokens.push_back(make(TokenKind::EqualEqual, begin));
+            } else {
+                tokens.push_back(make(TokenKind::Equal, begin));
+            }
             continue;
         }
-        if (ch == '+') {
+        if (ch == '!') {
             advance();
-            tokens.push_back(make(TokenKind::Plus, begin));
+            if (peek() == '=') {
+                advance();
+                tokens.push_back(make(TokenKind::BangEqual, begin));
+            } else {
+                emit_error("unexpected character");
+            }
             continue;
         }
         if (ch == '-' && index_ + 1 < source_.size() &&

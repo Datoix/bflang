@@ -21,12 +21,18 @@ enum class TokenKind {
     KwVoid,
     KwBool,
     KwMut,
+    KwIf,
+    KwElse,
+    KwWhile,
+    KwFor,
 
     LParen,
     RParen,
     Arrow,
     Semi,
     Equal,
+    EqualEqual,
+    BangEqual,
     Plus,
 };
 

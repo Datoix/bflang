@@ -70,3 +70,13 @@ TEST_CASE("lexer tokenizes bool keyword", "[frontend][lexer]") {
 TEST_CASE("lexer reports unexpected character", "[frontend][lexer]") {
     CHECK(lex_has_errors("fun main() -> uint8\n@\nend"));
 }
+
+TEST_CASE("lexer tokenizes control flow and comparisons", "[frontend][lexer]") {
+    const auto tokens = lex("if while for else == !=");
+    CHECK(tokens[0].kind == bflang::TokenKind::KwIf);
+    CHECK(tokens[1].kind == bflang::TokenKind::KwWhile);
+    CHECK(tokens[2].kind == bflang::TokenKind::KwFor);
+    CHECK(tokens[3].kind == bflang::TokenKind::KwElse);
+    CHECK(tokens[4].kind == bflang::TokenKind::EqualEqual);
+    CHECK(tokens[5].kind == bflang::TokenKind::BangEqual);
+}

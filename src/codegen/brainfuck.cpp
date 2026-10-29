@@ -1,3 +1,7 @@
+/// @file brainfuck.cpp
+/// IR → Brainfuck text. `Emitter` (anonymous namespace) walks `IrInstruction`s,
+/// tracks the current pointer, and expands CopyCell/AddCell using scratch_cell.
+
 #include "bflang/codegen/brainfuck.hpp"
 
 namespace bflang {
@@ -21,6 +25,10 @@ struct Emitter {
 
     void add_immediate(std::uint8_t value) {
         out.append(static_cast<std::size_t>(value), '+');
+    }
+
+    void sub_immediate(std::uint8_t value) {
+        out.append(static_cast<std::size_t>(value), '-');
     }
 
     /// Non-destructive copy from → to using scratch.
@@ -83,6 +91,9 @@ std::string generate_brainfuck(const IrModule& module) {
             case IrInstructionKind::AddImmediate:
                 emitter.add_immediate(instruction.immediate);
                 break;
+            case IrInstructionKind::SubImmediate:
+                emitter.sub_immediate(instruction.immediate);
+                break;
             case IrInstructionKind::CopyCell:
                 emitter.copy_cell(instruction.source_cell,
                                  instruction.destination_cell);
@@ -90,6 +101,12 @@ std::string generate_brainfuck(const IrModule& module) {
             case IrInstructionKind::AddCell:
                 emitter.add_cell(instruction.source_cell,
                                 instruction.destination_cell);
+                break;
+            case IrInstructionKind::LoopOpen:
+                emitter.out += '[';
+                break;
+            case IrInstructionKind::LoopClose:
+                emitter.out += ']';
                 break;
         }
     }

@@ -116,7 +116,8 @@ TEST_CASE("parser accepts examples/minimal.bfl from disk", "[frontend][parser]")
     const auto ast = parse_ok(source);
     REQUIRE(ast->functions.size() == 1);
     CHECK(ast->functions[0].name == "main");
-    CHECK(ast->functions[0].result.uint8_value == 42);
+    CHECK(ast->functions[0].result.kind == bflang::ExpressionKind::Variable);
+    CHECK(ast->functions[0].result.name == "n");
 }
 
 TEST_CASE("parser accepts mut decl assign and add", "[frontend][parser]") {
@@ -142,4 +143,34 @@ TEST_CASE("parser accepts immutable decl", "[frontend][parser]") {
     y
 end)");
     CHECK_FALSE(ast->functions[0].statements[0].is_mutable);
+}
+
+TEST_CASE("parser accepts if else while for", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut uint8 n = 0;
+    for mut uint8 i = 0; i != 2; i = i + 1
+        n = n + 1;
+    end
+    if n == 2
+        n = n + 1;
+    else
+        n = 0;
+    end
+    while n != 5
+        n = n + 1;
+    end
+    n
+end)");
+    REQUIRE(ast->functions[0].statements.size() == 4);
+    CHECK(ast->functions[0].statements[1].kind == bflang::StatementKind::For);
+    CHECK(ast->functions[0].statements[2].kind == bflang::StatementKind::If);
+    CHECK(ast->functions[0].statements[3].kind == bflang::StatementKind::While);
+}
+
+TEST_CASE("parser rejects if without end", "[frontend][parser]") {
+    CHECK(parse_fails(R"(fun main() -> uint8
+    if 1 == 1
+        mut uint8 x = 1;
+    0
+end)"));
 }
