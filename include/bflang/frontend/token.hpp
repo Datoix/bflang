@@ -30,11 +30,13 @@ enum class TokenKind {
     KwFalse,
     KwPrint,
     KwRead,
+    KwBreak,
 
     LParen,
     RParen,
     Arrow,
     Semi,
+    Comma,
     Equal,
     EqualEqual,
     BangEqual,
@@ -43,6 +45,7 @@ enum class TokenKind {
     Greater,
     GreaterEqual,
     Plus,
+    Minus,
 };
 
 struct Token {

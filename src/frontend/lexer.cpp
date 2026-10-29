@@ -9,7 +9,7 @@ namespace bflang {
 namespace {
 
 /// Keyword spellings → token kinds. Identifiers fall through as `Ident`.
-constexpr std::array<std::pair<std::string_view, TokenKind>, 14> kKeywords{{
+constexpr std::array<std::pair<std::string_view, TokenKind>, 15> kKeywords{{
     {"fun", TokenKind::KwFun},
     {"end", TokenKind::KwEnd},
     {"uint8", TokenKind::KwUint8},
@@ -24,6 +24,7 @@ constexpr std::array<std::pair<std::string_view, TokenKind>, 14> kKeywords{{
     {"false", TokenKind::KwFalse},
     {"print", TokenKind::KwPrint},
     {"read", TokenKind::KwRead},
+    {"break", TokenKind::KwBreak},
 }};
 
 [[nodiscard]] TokenKind keyword_or_ident(std::string_view text) {
@@ -36,10 +37,11 @@ constexpr std::array<std::pair<std::string_view, TokenKind>, 14> kKeywords{{
 }
 
 /// One-character tokens with no lookahead (not `=`, `!`, or `-`).
-constexpr std::array<std::pair<char, TokenKind>, 4> kSingleCharTokens{{
+constexpr std::array<std::pair<char, TokenKind>, 5> kSingleCharTokens{{
     {'(', TokenKind::LParen},
     {')', TokenKind::RParen},
     {';', TokenKind::Semi},
+    {',', TokenKind::Comma},
     {'+', TokenKind::Plus},
 }};
 
@@ -268,11 +270,14 @@ std::vector<Token> Lexer::tokenize() {
             }
             continue;
         }
-        if (ch == '-' && index_ + 1 < source_.size() &&
-            source_[index_ + 1] == '>') {
+        if (ch == '-') {
             advance();
-            advance();
-            tokens.push_back(make(TokenKind::Arrow, begin));
+            if (peek() == '>') {
+                advance();
+                tokens.push_back(make(TokenKind::Arrow, begin));
+            } else {
+                tokens.push_back(make(TokenKind::Minus, begin));
+            }
             continue;
         }
 

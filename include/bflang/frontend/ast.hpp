@@ -21,7 +21,10 @@ enum class ExpressionKind {
     CharLiteral,  ///< `'…'` — stored in `uint8_value`.
     BoolLiteral,
     Variable,
+    Call,  ///< `name(args…)` — `elements` holds arguments.
     Add,
+    Sub,     ///< Binary `left - right`.
+    Negate,  ///< Unary `-right`.
     Equal,
     NotEqual,
     Less,
@@ -30,7 +33,7 @@ enum class ExpressionKind {
     GreaterEqual,
 };
 
-/// Value-producing node (literals, variable, `+`, comparisons).
+/// Value-producing node (literals, variable, ops, calls, comparisons).
 struct Expression {
     ExpressionKind kind = ExpressionKind::Uint8Literal;
     std::uint8_t uint8_value = 0;
@@ -38,6 +41,7 @@ struct Expression {
     std::string name;
     std::unique_ptr<Expression> left;
     std::unique_ptr<Expression> right;
+    std::vector<Expression> elements;
 };
 
 enum class StatementKind {
@@ -48,6 +52,15 @@ enum class StatementKind {
     For,
     Print,
     Read,
+    Break,
+    ExpressionStatement,  ///< Call used as a statement (`foo();`).
+};
+
+/// Function parameter (`mut?` type name).
+struct Parameter {
+    bool is_mutable = false;
+    TypeName type = TypeName::Uint8;
+    std::string name;
 };
 
 /// Declaration, assignment, or control-flow statement.
@@ -70,8 +83,9 @@ struct Statement {
 struct FunctionDefinition {
     std::string name;
     TypeName return_type = TypeName::Uint8;
+    std::vector<Parameter> parameters;
     std::vector<Statement> statements;
-    /// Trailing expression: function result (no `;`).
+    /// Trailing expression: function result (no `;`). Omitted for `void`.
     Expression result;
 };
 

@@ -213,22 +213,96 @@ TEST_CASE("codegen rejects read into immutable", "[codegen]") {
 end)"));
 }
 
+TEST_CASE("codegen subtraction and unary negate", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 x = 10 - 3;
+    x = x + -1;
+    x
+end)") == 6);
+}
+
+TEST_CASE("codegen break exits while early", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 n = 0;
+    while n < 10
+        n = n + 1;
+        if n == 3
+            break;
+        end
+    end
+    n
+end)") == 3);
+}
+
+TEST_CASE("codegen break exits for early", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 acc = 0;
+    for mut uint8 k = 0; k < 5; k = k + 1
+        acc = acc + 1;
+        if k == 1
+            break;
+        end
+    end
+    acc
+end)") == 2);
+}
+
+TEST_CASE("codegen rejects break outside loop", "[codegen]") {
+    CHECK(compile_fails(R"(fun main() -> uint8
+    break;
+    0
+end)"));
+}
+
+TEST_CASE("codegen inlines helper function call", "[codegen]") {
+    CHECK(run_main_literal(R"(fun add1(uint8 x) -> uint8
+    x + 1
+end
+fun main() -> uint8
+    add1(41)
+end)") == 42);
+}
+
+TEST_CASE("codegen void call statement", "[codegen]") {
+    const auto result = run_program(R"(fun beep() -> void
+    print 'x';
+end
+fun main() -> uint8
+    beep();
+    7
+end)");
+    CHECK(result.cell0 == 7);
+    CHECK(result.stdout_text == "x");
+}
+
+TEST_CASE("codegen rejects recursion", "[codegen]") {
+    CHECK(compile_fails(R"(fun boom(uint8 x) -> uint8
+    boom(x)
+end
+fun main() -> uint8
+    boom(1)
+end)"));
+}
+
 TEST_CASE("codegen runs examples/minimal.bfl showcase", "[codegen]") {
-    const std::string source = R"(fun main() -> uint8
+    const std::string source = R"(fun add1(uint8 x) -> uint8
+    x + 1
+end
+fun main() -> uint8
     mut uint8 n = 0;
     uint8 base = 1;
-    mut bool ok = true;
-    while ok
-        if n < 3
-            n = n + base;
-            print n + '0';
-            print '\n';
-        else
-            ok = false;
+    while n < 10
+        n = n + base;
+        print n + '0';
+        print '\n';
+        if n == 3
+            break;
         end
     end
     if n == 3
-        n = n + 10;
+        n = add1(n);
+        n = n + 9;
+        n = n - 0;
     else
         n = 0;
     end
