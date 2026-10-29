@@ -135,6 +135,20 @@ TEST_CASE("parser accepts examples/minimal.bfl from disk", "[frontend][parser]")
     CHECK(ast->functions.back().result.name == "acc");
 }
 
+TEST_CASE("parser accepts examples/demo programs from disk",
+          "[frontend][parser]") {
+    for (const char* relative : {
+             "examples/demo/fibonacci.bfl",
+             "examples/demo/bubble_sort.bfl",
+             "examples/demo/sieve.bfl",
+         }) {
+        const auto ast =
+            parse_ok(read_file(std::string{BFLANG_SOURCE_DIR} + "/" + relative));
+        REQUIRE(ast->functions.size() >= 1);
+        CHECK(ast->functions.back().name == "main");
+    }
+}
+
 TEST_CASE("parser accepts mut decl assign and add", "[frontend][parser]") {
     const auto ast = parse_ok(R"(fun main() -> uint8
     mut uint8 x = 3;

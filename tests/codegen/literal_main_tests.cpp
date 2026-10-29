@@ -7,6 +7,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <fstream>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -18,11 +19,20 @@ struct RunResult {
     std::string stdout_text;
 };
 
+[[nodiscard]] std::string read_file(const std::string& path) {
+    std::ifstream file{path};
+    REQUIRE(file);
+    std::ostringstream buffer;
+    buffer << file.rdbuf();
+    return buffer.str();
+}
+
 [[nodiscard]] RunResult run_program(std::string_view source,
-                                    std::string_view stdin_text = {}) {
+                                    std::string_view stdin_text = {},
+                                    std::string_view filename = "test.bfl") {
     bflang::Diagnostics diagnostics;
     const auto bf =
-        bflang::compile_to_brainfuck(source, "test.bfl", diagnostics);
+        bflang::compile_to_brainfuck(source, filename, diagnostics);
     REQUIRE(bf.has_value());
     REQUIRE_FALSE(diagnostics.has_errors());
 
@@ -32,6 +42,13 @@ struct RunResult {
     REQUIRE(interpreter.run(*bf, in, out));
     REQUIRE(interpreter.tape().pointer() == 0);
     return RunResult{interpreter.tape().cell(), out.str()};
+}
+
+[[nodiscard]] RunResult run_source_file(const std::string& relative_path,
+                                        std::string_view stdin_text = {}) {
+    const std::string path =
+        std::string{BFLANG_SOURCE_DIR} + "/" + relative_path;
+    return run_program(read_file(path), stdin_text, relative_path);
 }
 
 [[nodiscard]] std::uint8_t run_main_literal(std::string_view source) {
@@ -219,6 +236,21 @@ TEST_CASE("codegen array index load and store", "[codegen]") {
     a[1] = 7;
     a[0] + a[1]
 end)") == 17);
+}
+
+TEST_CASE("codegen variable index store swaps elements", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8[4] a = [3, 1, 4, 2];
+    mut uint8 j = 0;
+    mut uint8 j1 = 1;
+    mut uint8 left = 0;
+    mut uint8 right = 0;
+    left = a[j];
+    right = a[j1];
+    a[j] = right;
+    a[j1] = left;
+    a[0]
+end)") == 1);
 }
 
 TEST_CASE("codegen subtraction and unary negate", "[codegen]") {
@@ -422,42 +454,25 @@ end)"));
 }
 
 TEST_CASE("codegen runs examples/minimal.bfl showcase", "[codegen]") {
-    const std::string source = R"(fun add1(uint8 x) -> uint8
-    x + 1
-end
-
-fun bump(mut uint8[3] xs) -> void
-    xs[0] = xs[0] + 1;
-end
-
-fun main() -> uint8
-    mut uint8[3] digits = [1, 2, 3];
-    mut uint8 i = 0;
-    mut uint8 acc = 0;
-    mut uint8 ch = 0;
-    read ch;
-    bump(digits);
-    for mut uint8 k = 0; k < 3; k = k + 1
-        acc = acc + digits[k];
-        if k == 1
-            break;
-        end
-    end
-    acc = acc - 1;
-    acc = add1(acc);
-    print acc + '0';
-    print '\n';
-    while i < 1
-        i = i + 1;
-    end
-    if acc == 4
-        acc = acc + ch;
-    else
-        acc = 0;
-    end
-    acc
-end)";
-    const auto result = run_program(source, "");
+    const auto result = run_source_file("examples/minimal.bfl", "");
     CHECK(result.cell0 == 4);
     CHECK(result.stdout_text == "4\n");
+}
+
+TEST_CASE("codegen runs examples/demo/fibonacci.bfl", "[codegen]") {
+    const auto result = run_source_file("examples/demo/fibonacci.bfl");
+    CHECK(result.cell0 == 8);
+    CHECK(result.stdout_text == "0 1 1 2 3 5 8 \n");
+}
+
+TEST_CASE("codegen runs examples/demo/bubble_sort.bfl", "[codegen]") {
+    const auto result = run_source_file("examples/demo/bubble_sort.bfl");
+    CHECK(result.cell0 == 1);
+    CHECK(result.stdout_text == "1 2 3 5 7 9 \n");
+}
+
+TEST_CASE("codegen runs examples/demo/sieve.bfl", "[codegen]") {
+    const auto result = run_source_file("examples/demo/sieve.bfl");
+    CHECK(result.cell0 == 10);
+    CHECK(result.stdout_text == "2 3 5 7 11 13 17 19 23 29 \n");
 }
