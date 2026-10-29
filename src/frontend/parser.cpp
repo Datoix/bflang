@@ -113,6 +113,18 @@ std::optional<Expression> Parser::parse_primary() {
         expression.uint8_value = static_cast<std::uint8_t>(value);
         return expression;
     }
+    if (match(TokenKind::KwTrue)) {
+        Expression expression;
+        expression.kind = ExpressionKind::BoolLiteral;
+        expression.bool_value = true;
+        return expression;
+    }
+    if (match(TokenKind::KwFalse)) {
+        Expression expression;
+        expression.kind = ExpressionKind::BoolLiteral;
+        expression.bool_value = false;
+        return expression;
+    }
     if (check(TokenKind::Ident)) {
         Expression expression;
         expression.kind = ExpressionKind::Variable;
@@ -147,15 +159,30 @@ std::optional<Expression> Parser::parse_condition() {
     if (!left) {
         return std::nullopt;
     }
+
     ExpressionKind kind = ExpressionKind::Equal;
+    bool have_compare = true;
     if (match(TokenKind::EqualEqual)) {
         kind = ExpressionKind::Equal;
     } else if (match(TokenKind::BangEqual)) {
         kind = ExpressionKind::NotEqual;
+    } else if (match(TokenKind::LessEqual)) {
+        kind = ExpressionKind::LessEqual;
+    } else if (match(TokenKind::Less)) {
+        kind = ExpressionKind::Less;
+    } else if (match(TokenKind::GreaterEqual)) {
+        kind = ExpressionKind::GreaterEqual;
+    } else if (match(TokenKind::Greater)) {
+        kind = ExpressionKind::Greater;
     } else {
-        error_at(peek(), "expected '==' or '!=' in condition");
-        return std::nullopt;
+        have_compare = false;
     }
+
+    if (!have_compare) {
+        // Bare bool primary (literal or variable) as condition.
+        return left;
+    }
+
     auto right = parse_primary();
     if (!right) {
         return std::nullopt;

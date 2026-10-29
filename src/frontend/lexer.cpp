@@ -9,7 +9,7 @@ namespace bflang {
 namespace {
 
 /// Keyword spellings → token kinds. Identifiers fall through as `Ident`.
-constexpr std::array<std::pair<std::string_view, TokenKind>, 10> kKeywords{{
+constexpr std::array<std::pair<std::string_view, TokenKind>, 12> kKeywords{{
     {"fun", TokenKind::KwFun},
     {"end", TokenKind::KwEnd},
     {"uint8", TokenKind::KwUint8},
@@ -20,6 +20,8 @@ constexpr std::array<std::pair<std::string_view, TokenKind>, 10> kKeywords{{
     {"else", TokenKind::KwElse},
     {"while", TokenKind::KwWhile},
     {"for", TokenKind::KwFor},
+    {"true", TokenKind::KwTrue},
+    {"false", TokenKind::KwFalse},
 }};
 
 [[nodiscard]] TokenKind keyword_or_ident(std::string_view text) {
@@ -191,6 +193,26 @@ std::vector<Token> Lexer::tokenize() {
                 tokens.push_back(make(TokenKind::BangEqual, begin));
             } else {
                 emit_error("unexpected character");
+            }
+            continue;
+        }
+        if (ch == '<') {
+            advance();
+            if (peek() == '=') {
+                advance();
+                tokens.push_back(make(TokenKind::LessEqual, begin));
+            } else {
+                tokens.push_back(make(TokenKind::Less, begin));
+            }
+            continue;
+        }
+        if (ch == '>') {
+            advance();
+            if (peek() == '=') {
+                advance();
+                tokens.push_back(make(TokenKind::GreaterEqual, begin));
+            } else {
+                tokens.push_back(make(TokenKind::Greater, begin));
             }
             continue;
         }

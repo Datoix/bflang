@@ -128,12 +128,53 @@ TEST_CASE("codegen takes if else branch", "[codegen]") {
 end)") == 2);
 }
 
+TEST_CASE("codegen runs while with less-than and bool flag", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 n = 0;
+    mut bool ok = true;
+    while ok
+        if n < 3
+            n = n + 1;
+        else
+            ok = false;
+        end
+    end
+    n
+end)") == 3);
+}
+
+TEST_CASE("codegen rejects assign to immutable bool", "[codegen]") {
+    CHECK(compile_fails(R"(fun main() -> uint8
+    bool ok = true;
+    ok = false;
+    0
+end)"));
+}
+
+TEST_CASE("codegen relational greater and less-equal", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 n = 0;
+    if 5 > 2
+        n = 1;
+    end
+    if 2 <= 2
+        n = n + 10;
+    end
+    n
+end)") == 11);
+}
+
 TEST_CASE("codegen runs examples/minimal.bfl showcase", "[codegen]") {
     const std::string source = R"(fun main() -> uint8
     mut uint8 n = 0;
     uint8 base = 1;
-    for mut uint8 i = 0; i != 3; i = i + 1
-        n = n + base;
+    mut bool ok = true;
+    while ok
+        if n < 3
+            n = n + base;
+        else
+            ok = false;
+        end
     end
     if n == 3
         n = n + 10;

@@ -25,6 +25,8 @@ enum class TokenKind {
     KwElse,
     KwWhile,
     KwFor,
+    KwTrue,
+    KwFalse,
 
     LParen,
     RParen,
@@ -33,6 +35,10 @@ enum class TokenKind {
     Equal,
     EqualEqual,
     BangEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
     Plus,
 };
 

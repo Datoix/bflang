@@ -72,11 +72,17 @@ TEST_CASE("lexer reports unexpected character", "[frontend][lexer]") {
 }
 
 TEST_CASE("lexer tokenizes control flow and comparisons", "[frontend][lexer]") {
-    const auto tokens = lex("if while for else == !=");
+    const auto tokens = lex("if while for else == != < <= > >= true false");
     CHECK(tokens[0].kind == bflang::TokenKind::KwIf);
     CHECK(tokens[1].kind == bflang::TokenKind::KwWhile);
     CHECK(tokens[2].kind == bflang::TokenKind::KwFor);
     CHECK(tokens[3].kind == bflang::TokenKind::KwElse);
     CHECK(tokens[4].kind == bflang::TokenKind::EqualEqual);
     CHECK(tokens[5].kind == bflang::TokenKind::BangEqual);
+    CHECK(tokens[6].kind == bflang::TokenKind::Less);
+    CHECK(tokens[7].kind == bflang::TokenKind::LessEqual);
+    CHECK(tokens[8].kind == bflang::TokenKind::Greater);
+    CHECK(tokens[9].kind == bflang::TokenKind::GreaterEqual);
+    CHECK(tokens[10].kind == bflang::TokenKind::KwTrue);
+    CHECK(tokens[11].kind == bflang::TokenKind::KwFalse);
 }

@@ -174,3 +174,26 @@ TEST_CASE("parser rejects if without end", "[frontend][parser]") {
     0
 end)"));
 }
+
+TEST_CASE("parser accepts bool local and relational condition",
+          "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut bool ok = true;
+    mut uint8 n = 0;
+    while ok
+        if n < 3
+            n = n + 1;
+        else
+            ok = false;
+        end
+    end
+    n
+end)");
+    REQUIRE(ast->functions[0].statements.size() == 3);
+    CHECK(ast->functions[0].statements[0].type == bflang::TypeName::Bool);
+    CHECK(ast->functions[0].statements[0].expression.kind ==
+          bflang::ExpressionKind::BoolLiteral);
+    CHECK(ast->functions[0].statements[0].expression.bool_value);
+    CHECK(ast->functions[0].statements[2].condition.kind ==
+          bflang::ExpressionKind::Variable);
+}

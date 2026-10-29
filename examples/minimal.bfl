@@ -2,8 +2,13 @@
 fun main() -> uint8
     mut uint8 n = 0;
     uint8 base = 1;
-    for mut uint8 i = 0; i != 3; i = i + 1
-        n = n + base;
+    mut bool ok = true;
+    while ok
+        if n < 3
+            n = n + base;
+        else
+            ok = false;
+        end
     end
     if n == 3
         n = n + 10;

@@ -5,7 +5,8 @@
 /// name→cell map, emit helpers, expression eval, and control-flow patterns.
 /// Not in the header on purpose — callers only need `lower_to_ir` / `IrModule`.
 ///
-/// Tape layout after planning locals: `[locals…][scratch0…][cond][else_flag]`.
+/// Tape layout after planning locals:
+/// `[locals…][scratch0…3][cond][else_flag][zero_probe]`.
 
 #include "bflang/ir/ir.hpp"
 
@@ -21,6 +22,7 @@ namespace {
 struct LocalBinding {
     std::size_t cell = 0;
     bool is_mutable = false;
+    TypeName type = TypeName::Uint8;
 };
 
 /// Mutable lowering state while walking one function body.
@@ -29,13 +31,13 @@ struct Lowering {
     std::unordered_map<std::string, LocalBinding> locals;
     IrModule module;
 
-    // Scratch band (absolute indices). scratch0 is also IrModule::scratch_cell.
-    std::size_t scratch0 = 0;  ///< CopyCell / AddCell temp (codegen).
-    std::size_t scratch1 = 0;  ///< Compare left working cell.
-    std::size_t scratch2 = 0;  ///< Compare right working cell.
-    std::size_t scratch3 = 0;  ///< Compare / bool invert flag.
-    std::size_t cond_cell = 0;   ///< while / if condition (0 or 1).
-    std::size_t else_flag = 0;   ///< if/else: 1 until then-branch runs.
+    std::size_t scratch0 = 0;     ///< CopyCell / AddCell temp (codegen).
+    std::size_t scratch1 = 0;     ///< Compare left working cell.
+    std::size_t scratch2 = 0;     ///< Compare right working cell.
+    std::size_t scratch3 = 0;     ///< Compare / bool invert flag.
+    std::size_t cond_cell = 0;    ///< while / if condition (0 or 1).
+    std::size_t else_flag = 0;    ///< if/else and less-than branch select.
+    std::size_t zero_probe = 0;   ///< Non-destructive zero tests.
 
     void emit(IrInstruction instruction) {
         module.instructions.push_back(instruction);
@@ -118,6 +120,41 @@ struct Lowering {
         copy_cell(scratch3, cell);
     }
 
+    /// dest = 1 iff a_cell < b_cell. Destroys both working cells.
+    void less_than_into(std::size_t a_cell, std::size_t b_cell,
+                        std::size_t dest) {
+        set_immediate(dest, 0);
+        go_to(b_cell);
+        loop_open();
+        // scratch3 = 1 if a_cell == 0 (probe without destroying a yet).
+        copy_cell(a_cell, zero_probe);
+        is_zero_into(zero_probe, scratch3);
+
+        set_immediate(else_flag, 1);
+        go_to(scratch3);
+        loop_open();
+        set_immediate(else_flag, 0);
+        set_immediate(dest, 1);
+        go_to(b_cell);
+        clear();
+        go_to(scratch3);
+        clear();
+        loop_close();
+
+        go_to(else_flag);
+        loop_open();
+        go_to(a_cell);
+        sub_immediate(1);
+        go_to(b_cell);
+        sub_immediate(1);
+        go_to(else_flag);
+        clear();
+        loop_close();
+
+        go_to(b_cell);
+        loop_close();
+    }
+
     [[nodiscard]] std::optional<std::size_t> lookup(const std::string& name) {
         const auto it = locals.find(name);
         if (it == locals.end()) {
@@ -128,22 +165,42 @@ struct Lowering {
         return it->second.cell;
     }
 
+    [[nodiscard]] bool is_uint8_operand(const Expression& expression) {
+        if (expression.kind == ExpressionKind::Uint8Literal) {
+            return true;
+        }
+        if (expression.kind == ExpressionKind::Variable) {
+            const auto it = locals.find(expression.name);
+            return it != locals.end() && it->second.type == TypeName::Uint8;
+        }
+        return false;
+    }
+
     [[nodiscard]] bool expression_ok(const Expression& expression) {
         switch (expression.kind) {
             case ExpressionKind::Uint8Literal:
+            case ExpressionKind::BoolLiteral:
             case ExpressionKind::Variable:
                 return true;
             case ExpressionKind::Add:
-            case ExpressionKind::Equal:
-            case ExpressionKind::NotEqual:
                 if (!expression.left || !expression.right) {
                     return false;
                 }
-                if (expression.kind == ExpressionKind::Add &&
-                    (expression.left->kind == ExpressionKind::Add ||
-                     expression.right->kind == ExpressionKind::Add)) {
+                if (expression.left->kind == ExpressionKind::Add ||
+                    expression.right->kind == ExpressionKind::Add) {
                     diagnostics.emit(DiagnosticSeverity::Error, {},
                                      "only simple additions are supported");
+                    return false;
+                }
+                return expression_ok(*expression.left) &&
+                       expression_ok(*expression.right);
+            case ExpressionKind::Equal:
+            case ExpressionKind::NotEqual:
+            case ExpressionKind::Less:
+            case ExpressionKind::LessEqual:
+            case ExpressionKind::Greater:
+            case ExpressionKind::GreaterEqual:
+                if (!expression.left || !expression.right) {
                     return false;
                 }
                 return expression_ok(*expression.left) &&
@@ -160,19 +217,53 @@ struct Lowering {
         if (!expression.left || !expression.right) {
             return false;
         }
+
+        const bool ordering =
+            expression.kind == ExpressionKind::Less ||
+            expression.kind == ExpressionKind::LessEqual ||
+            expression.kind == ExpressionKind::Greater ||
+            expression.kind == ExpressionKind::GreaterEqual;
+        if (ordering && (!is_uint8_operand(*expression.left) ||
+                         !is_uint8_operand(*expression.right))) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "ordering compares require uint8 operands");
+            return false;
+        }
+
         if (!eval_into(*expression.left, scratch1)) {
             return false;
         }
         if (!eval_into(*expression.right, scratch2)) {
             return false;
         }
-        // scratch1 -= scratch2 → 0 iff equal (uint8 wrap).
-        subtract_into(scratch2, scratch1);
-        is_zero_into(scratch1, dest_cell);
-        if (expression.kind == ExpressionKind::NotEqual) {
-            invert_bool(dest_cell);
+
+        switch (expression.kind) {
+            case ExpressionKind::Equal:
+                subtract_into(scratch2, scratch1);
+                is_zero_into(scratch1, dest_cell);
+                return true;
+            case ExpressionKind::NotEqual:
+                subtract_into(scratch2, scratch1);
+                is_zero_into(scratch1, dest_cell);
+                invert_bool(dest_cell);
+                return true;
+            case ExpressionKind::Less:
+                less_than_into(scratch1, scratch2, dest_cell);
+                return true;
+            case ExpressionKind::Greater:
+                less_than_into(scratch2, scratch1, dest_cell);
+                return true;
+            case ExpressionKind::LessEqual:
+                less_than_into(scratch2, scratch1, dest_cell);
+                invert_bool(dest_cell);
+                return true;
+            case ExpressionKind::GreaterEqual:
+                less_than_into(scratch1, scratch2, dest_cell);
+                invert_bool(dest_cell);
+                return true;
+            default:
+                return false;
         }
-        return true;
     }
 
     [[nodiscard]] bool eval_add(const Expression& expression,
@@ -246,9 +337,10 @@ struct Lowering {
     }
 
     [[nodiscard]] bool lower_declaration(const Statement& statement) {
-        if (statement.type != TypeName::Uint8) {
+        if (statement.type != TypeName::Uint8 &&
+            statement.type != TypeName::Bool) {
             diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "only uint8 locals are supported");
+                             "only uint8 and bool locals are supported");
             return false;
         }
         const auto it = locals.find(statement.name);
@@ -346,6 +438,9 @@ bool Lowering::eval_into(const Expression& expression, std::size_t dest_cell) {
         case ExpressionKind::Uint8Literal:
             set_immediate(dest_cell, expression.uint8_value);
             return true;
+        case ExpressionKind::BoolLiteral:
+            set_immediate(dest_cell, expression.bool_value ? 1 : 0);
+            return true;
         case ExpressionKind::Variable: {
             const auto cell = lookup(expression.name);
             if (!cell) {
@@ -358,6 +453,10 @@ bool Lowering::eval_into(const Expression& expression, std::size_t dest_cell) {
             return eval_add(expression, dest_cell);
         case ExpressionKind::Equal:
         case ExpressionKind::NotEqual:
+        case ExpressionKind::Less:
+        case ExpressionKind::LessEqual:
+        case ExpressionKind::Greater:
+        case ExpressionKind::GreaterEqual:
             return eval_compare(expression, dest_cell);
     }
     return false;
@@ -378,9 +477,17 @@ void collect_declarations(const std::vector<Statement>& statements,
     for (const Statement& statement : statements) {
         if (statement.kind == StatementKind::Declaration ||
             statement.kind == StatementKind::For) {
-            if (statement.type != TypeName::Uint8) {
+            if (statement.type != TypeName::Uint8 &&
+                statement.type != TypeName::Bool) {
                 diagnostics.emit(DiagnosticSeverity::Error, {},
-                                 "only uint8 locals are supported");
+                                 "only uint8 and bool locals are supported");
+                ok = false;
+                return;
+            }
+            if (statement.kind == StatementKind::For &&
+                statement.type != TypeName::Uint8) {
+                diagnostics.emit(DiagnosticSeverity::Error, {},
+                                 "for init must be uint8");
                 ok = false;
                 return;
             }
@@ -390,8 +497,10 @@ void collect_declarations(const std::vector<Statement>& statements,
                 ok = false;
                 return;
             }
-            planned.emplace(statement.name,
-                            LocalBinding{planned.size(), statement.is_mutable});
+            planned.emplace(
+                statement.name,
+                LocalBinding{planned.size(), statement.is_mutable,
+                             statement.type});
         }
         if (statement.kind == StatementKind::If) {
             collect_declarations(statement.then_body, planned, diagnostics, ok);
@@ -450,6 +559,7 @@ std::optional<IrModule> lower_to_ir(const Program& program,
     lowering.scratch3 = planned.size() + 3;
     lowering.cond_cell = planned.size() + 4;
     lowering.else_flag = planned.size() + 5;
+    lowering.zero_probe = planned.size() + 6;
 
     if (!lowering.lower_statements(function.statements)) {
         return std::nullopt;

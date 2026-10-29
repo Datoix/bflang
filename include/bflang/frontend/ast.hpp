@@ -18,16 +18,22 @@ enum class TypeName {
 
 enum class ExpressionKind {
     Uint8Literal,
+    BoolLiteral,
     Variable,
     Add,
     Equal,
     NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
 };
 
-/// Value-producing node (literal, variable, `+`, `==`, `!=`).
+/// Value-producing node (literals, variable, `+`, comparisons).
 struct Expression {
     ExpressionKind kind = ExpressionKind::Uint8Literal;
     std::uint8_t uint8_value = 0;
+    bool bool_value = false;
     std::string name;
     std::unique_ptr<Expression> left;
     std::unique_ptr<Expression> right;
