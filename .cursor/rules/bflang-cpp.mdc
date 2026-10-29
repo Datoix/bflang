@@ -8,6 +8,8 @@ alwaysApply: true
 - C++20, modern standard library; clarity over speed.
 - Use `struct`, not `class`, for user-defined types (`private:` when needed).
 - Indent with 4 spaces in all file types (including CMake).
+- Naming: keep jargon that works in talk (`IR`, `AST`, `KwFun`); expand cryptic
+  truncations (`Op`→`Instruction`, `Stmt`→`Statement`, `Expr`→`Expression`).
 - Comment important modules/types/members/params extensively — no empty filler,
   no restating names.
 - Tests required for new behavior (happy path + key errors); Catch2 only.

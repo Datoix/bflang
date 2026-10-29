@@ -21,6 +21,15 @@ Apply these rules on every change in this repository.
 - Keep headers under `include/bflang/`, implementations under `src/`, tools under
   `src/tools/`, tests under `tests/`.
 
+## Naming
+
+Prefer names that **read well when spoken**. Established jargon is fine:
+`IR`, `AST`, `BF`, `Kw…`, `LParen` / `RParen`. Expand cryptic truncations that
+do not stand alone in conversation — e.g. `Op` → `Instruction`, `Stmt` →
+`Statement`, `Expr` → `Expression`, `Imm` → `Immediate`, `a`/`b` →
+`source_cell` / `destination_cell`. Do **not** expand every short form; if you
+would say “IR module” or “keyword fun”, `IrModule` / `KwFun` is enough.
+
 ## Comments
 
 - Comment every **important** piece: module role, types, enums, non-obvious
