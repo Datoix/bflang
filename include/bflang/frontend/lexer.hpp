@@ -21,6 +21,8 @@ struct Lexer {
 
 private:
     [[nodiscard]] bool at_end() const noexcept;
+    /// True at EOF or when the next character is a newline (literal cannot cross lines).
+    [[nodiscard]] bool at_line_end() const noexcept;
     [[nodiscard]] char peek() const noexcept;
     char advance() noexcept;
     void skip_trivia();
@@ -30,7 +32,10 @@ private:
     [[nodiscard]] Token make(TokenKind kind, std::size_t begin) const;
     [[nodiscard]] Token lex_ident_or_keyword(std::size_t begin);
     [[nodiscard]] Token lex_number(std::size_t begin);
+    /// `'x'` or `'\n'`-style escapes; parser validates the escape letter.
     [[nodiscard]] Token lex_char_literal(std::size_t begin);
+    /// Skip junk until a closing `'` or line end after a bad character literal.
+    void recover_char_literal();
 
     std::string_view source_;
     std::string_view filename_;

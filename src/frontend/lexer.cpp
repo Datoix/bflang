@@ -62,6 +62,10 @@ bool Lexer::at_end() const noexcept {
     return index_ >= source_.size();
 }
 
+bool Lexer::at_line_end() const noexcept {
+    return at_end() || peek() == '\n';
+}
+
 char Lexer::peek() const noexcept {
     return at_end() ? '\0' : source_[index_];
 }
@@ -153,38 +157,45 @@ Token Lexer::lex_number(std::size_t begin) {
     return token;
 }
 
+void Lexer::recover_char_literal() {
+    while (!at_line_end() && peek() != '\'') {
+        advance();
+    }
+    if (peek() == '\'') {
+        advance();
+    }
+}
+
 Token Lexer::lex_char_literal(std::size_t begin) {
     advance();  // opening '
-    if (at_end() || peek() == '\n') {
+
+    if (at_line_end()) {
         emit_error("unterminated character literal");
         return make(TokenKind::CharLiteral, begin);
     }
     if (peek() == '\'') {
         emit_error("empty character literal");
-        advance();
+        advance();  // closing '
         return make(TokenKind::CharLiteral, begin);
     }
+
+    // Body: one plain character, or '\' plus one escape character.
     if (peek() == '\\') {
         advance();
-        if (at_end() || peek() == '\n') {
+        if (at_line_end()) {
             emit_error("unterminated character literal");
             return make(TokenKind::CharLiteral, begin);
         }
-        advance();  // escape body
-    } else {
-        advance();  // one character
     }
-    if (!at_end() && peek() == '\'') {
-        advance();
-    } else {
-        emit_error("expected closing ' in character literal");
-        while (!at_end() && peek() != '\'' && peek() != '\n') {
-            advance();
-        }
-        if (!at_end() && peek() == '\'') {
-            advance();
-        }
+    advance();
+
+    if (peek() == '\'') {
+        advance();  // closing '
+        return make(TokenKind::CharLiteral, begin);
     }
+
+    emit_error("expected closing ' in character literal");
+    recover_char_literal();
     return make(TokenKind::CharLiteral, begin);
 }
 
