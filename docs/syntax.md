@@ -47,8 +47,8 @@ Print       := "print" Expression ";"
 Read        := "read" Ident ";"
 Condition   := Comparison | BoolPrimary
 Comparison  := Primary ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Primary
-Expression  := Primary { "+" Primary }
-Primary     := Uint8Literal | CharLiteral | BoolLiteral | Ident
+Expression  := Primary { ( "+" | "-" ) Primary }
+Primary     := Uint8Literal | CharLiteral | BoolLiteral | Ident | "-" Primary
 BoolLiteral := "true" | "false"
 CharLiteral := "'" CharBody "'"
 CharBody    := plain char | "\" ( "n" | "t" | "r" | "\" | "'" | "0" )
@@ -58,6 +58,7 @@ CharBody    := plain char | "\" ( "n" | "t" | "r" | "\" | "'" | "0" )
 - Locals: `uint8` or `bool` (immutable by default; `mut` to assign). `for` init is `uint8` only.
 - Char literals are uint8 byte values (no separate `char` type yet).
 - Escapes: `\n` `\t` `\r` `\\` `\'` `\0`.
+- Arithmetic: `+`, binary `-`, unary `-` (uint8 wrap).
 - `print` emits one stdout byte from the expression value (BF `.`).
 - `read` stores one stdin byte into an existing `mut uint8` (BF `,`; EOF → 0).
 - Ordering compares require uint8 operands. Bool conditions use a bool primary or any comparison.
@@ -74,4 +75,4 @@ cmake --build build
 
 ### Not yet
 
-`and`/`or`, other arithmetic, arrays, structs, modules, string literals, `char` type keyword.
+`and`/`or`, `*`/`/`/`%`, bitwise ops, arrays, structs, modules, string literals, `char` type keyword.

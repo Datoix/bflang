@@ -213,6 +213,14 @@ TEST_CASE("codegen rejects read into immutable", "[codegen]") {
 end)"));
 }
 
+TEST_CASE("codegen subtraction and unary negate", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 x = 10 - 3;
+    x = x + -1;
+    x
+end)") == 6);
+}
+
 TEST_CASE("codegen runs examples/minimal.bfl showcase", "[codegen]") {
     const std::string source = R"(fun main() -> uint8
     mut uint8 n = 0;
@@ -229,6 +237,7 @@ TEST_CASE("codegen runs examples/minimal.bfl showcase", "[codegen]") {
     end
     if n == 3
         n = n + 10;
+        n = n - 0;
     else
         n = 0;
     end

@@ -98,6 +98,16 @@ bool Parser::starts_statement() const {
 }
 
 std::optional<Expression> Parser::parse_primary() {
+    if (match(TokenKind::Minus)) {
+        auto operand = parse_primary();
+        if (!operand) {
+            return std::nullopt;
+        }
+        Expression expression;
+        expression.kind = ExpressionKind::Negate;
+        expression.right = std::make_unique<Expression>(std::move(*operand));
+        return expression;
+    }
     if (check(TokenKind::Uint8Literal)) {
         const Token& lit = advance();
         unsigned value = 0;
@@ -184,16 +194,24 @@ std::optional<Expression> Parser::parse_expression() {
     if (!left) {
         return std::nullopt;
     }
-    while (match(TokenKind::Plus)) {
+    while (true) {
+        ExpressionKind kind = ExpressionKind::Add;
+        if (match(TokenKind::Plus)) {
+            kind = ExpressionKind::Add;
+        } else if (match(TokenKind::Minus)) {
+            kind = ExpressionKind::Sub;
+        } else {
+            break;
+        }
         auto right = parse_primary();
         if (!right) {
             return std::nullopt;
         }
-        Expression sum;
-        sum.kind = ExpressionKind::Add;
-        sum.left = std::make_unique<Expression>(std::move(*left));
-        sum.right = std::make_unique<Expression>(std::move(*right));
-        left = std::move(sum);
+        Expression binary;
+        binary.kind = kind;
+        binary.left = std::make_unique<Expression>(std::move(*left));
+        binary.right = std::make_unique<Expression>(std::move(*right));
+        left = std::move(binary);
     }
     return left;
 }

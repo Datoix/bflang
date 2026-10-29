@@ -268,11 +268,14 @@ std::vector<Token> Lexer::tokenize() {
             }
             continue;
         }
-        if (ch == '-' && index_ + 1 < source_.size() &&
-            source_[index_ + 1] == '>') {
+        if (ch == '-') {
             advance();
-            advance();
-            tokens.push_back(make(TokenKind::Arrow, begin));
+            if (peek() == '>') {
+                advance();
+                tokens.push_back(make(TokenKind::Arrow, begin));
+            } else {
+                tokens.push_back(make(TokenKind::Minus, begin));
+            }
             continue;
         }
 

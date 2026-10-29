@@ -43,6 +43,7 @@ enum class TokenKind {
     Greater,
     GreaterEqual,
     Plus,
+    Minus,
 };
 
 struct Token {

@@ -137,6 +137,20 @@ end)");
     CHECK(function.result.name == "x");
 }
 
+TEST_CASE("parser accepts subtraction and unary negate", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut uint8 x = 10 - 3;
+    x = x + -1;
+    x
+end)");
+    CHECK(ast->functions[0].statements[0].expression.kind ==
+          bflang::ExpressionKind::Sub);
+    CHECK(ast->functions[0].statements[1].expression.kind ==
+          bflang::ExpressionKind::Add);
+    CHECK(ast->functions[0].statements[1].expression.right->kind ==
+          bflang::ExpressionKind::Negate);
+}
+
 TEST_CASE("parser accepts immutable decl", "[frontend][parser]") {
     const auto ast = parse_ok(R"(fun main() -> uint8
     uint8 y = 2;
