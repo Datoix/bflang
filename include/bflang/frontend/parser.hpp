@@ -31,9 +31,11 @@ private:
     [[nodiscard]] bool expect(TokenKind kind, std::string_view message);
 
     [[nodiscard]] std::optional<FunctionDefinition> parse_function();
+    [[nodiscard]] std::optional<Parameter> parse_parameter();
     [[nodiscard]] std::optional<TypeName> parse_type();
     [[nodiscard]] bool starts_declaration() const;
     [[nodiscard]] bool starts_assignment() const;
+    [[nodiscard]] bool starts_call_statement() const;
     [[nodiscard]] bool starts_statement() const;
     [[nodiscard]] std::optional<Statement> parse_statement();
     [[nodiscard]] std::optional<Statement> parse_declaration();

@@ -36,6 +36,7 @@ enum class TokenKind {
     RParen,
     Arrow,
     Semi,
+    Comma,
     Equal,
     EqualEqual,
     BangEqual,
