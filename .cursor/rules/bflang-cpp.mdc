@@ -1,5 +1,5 @@
 ---
-description: bflang C++20 — struct over class, 4-space indent, meaningful extensive comments, Catch2
+description: bflang C++20 — struct over class, 4-space indent, comments, Catch2, conventional commits
 alwaysApply: true
 ---
 
@@ -11,4 +11,6 @@ alwaysApply: true
 - Comment important modules/types/members/params extensively — no empty filler,
   no restating names.
 - Tests with Catch2; targets `bflang`, `bflangc`, `bflangbf`, `bflang_tests`.
+- Commits: `type(scope): summary` — e.g. `feat(bf): ...`, `docs(skills): ...`,
+  `test(bf): ...`, `fix(tape): ...`.
 - Full detail: follow the project skill `.cursor/skills/bflang-cpp/SKILL.md`.

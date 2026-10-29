@@ -1,9 +1,9 @@
 ---
 name: bflang-cpp
 description: >-
-  Coding conventions for the bflang C++20 project (language → Brainfuck compiler
-  and interpreter). Use when writing or editing any bflang source, headers,
-  CMake, tests, or when the user asks about style, structure, or comments.
+  Coding and git conventions for the bflang C++20 project (language → Brainfuck
+  compiler and interpreter). Use when writing or editing source, headers, CMake,
+  tests, commits, or when the user asks about style, structure, or comments.
 ---
 
 # bflang C++ conventions
@@ -38,6 +38,35 @@ Apply these rules on every change in this repository.
 
 - Unit / integration tests use **Catch2** only (`Catch2::Catch2WithMain`).
 - Prefer focused `TEST_CASE` names; keep smoke tests under `tests/smoke/`.
+
+## Commit messages
+
+Use [Conventional Commits](https://www.conventionalcommits.org/)-style subjects:
+
+```text
+type(scope): short summary
+```
+
+- **type** (required): `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`,
+  `ci`, `chore`, `style`
+- **scope** (required for this repo): short area, e.g. `bf`, `frontend`, `ir`,
+  `codegen`, `cmake`, `skills`, `cursor`
+- **summary**: imperative, lowercase, no trailing period; focus on *why* / outcome
+
+Examples:
+
+```text
+feat(bf): add bytecode Brainfuck interpreter
+fix(bf): reject pointer move past left edge
+test(bf): cover Hello World and EOF input
+docs(skills): document commit message conventions
+refactor(frontend): rename token fields for clarity
+build(cmake): fetch Catch2 v3.5.4
+chore(gitignore): ignore FetchContent _deps
+```
+
+Do not use free-form subjects like `update stuff` or `Init`. Keep the subject
+≤ ~72 characters; optional body after a blank line for details.
 
 ## Build targets
 
