@@ -278,6 +278,36 @@ end)");
     CHECK(ast->functions[0].statements[1].is_indexed);
     CHECK(ast->functions[0].statements[2].then_body[0].kind ==
           bflang::StatementKind::Break);
+    CHECK(ast->functions[0].result.kind == bflang::ExpressionKind::Index);
+}
+
+TEST_CASE("parser rejects empty array literal", "[frontend][parser]") {
+    CHECK(parse_fails(R"(fun main() -> uint8
+    mut uint8[1] a = [];
+    a[0]
+end)"));
+}
+
+TEST_CASE("parser rejects array return type", "[frontend][parser]") {
+    CHECK(parse_fails(R"(fun bad() -> uint8[2]
+    [1, 2]
+end
+fun main() -> uint8
+    0
+end)"));
+}
+
+TEST_CASE("parser accepts void call statement", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun beep() -> void
+end
+fun main() -> uint8
+    beep();
+    0
+end)");
+    CHECK(ast->functions[1].statements[0].kind ==
+          bflang::StatementKind::ExpressionStatement);
+    CHECK(ast->functions[1].statements[0].expression.kind ==
+          bflang::ExpressionKind::Call);
 }
 
 TEST_CASE("parser accepts bool local and relational condition",
