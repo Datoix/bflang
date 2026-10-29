@@ -34,6 +34,8 @@ enum class TokenKind {
 
     LParen,
     RParen,
+    LBracket,
+    RBracket,
     Arrow,
     Semi,
     Comma,

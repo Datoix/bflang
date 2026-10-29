@@ -11,29 +11,29 @@ fun add1(uint8 x) -> uint8
     x + 1
 end
 
+fun bump(mut uint8[3] xs) -> void
+    xs[0] = xs[0] + 1;
+end
+
 fun main() -> uint8
-    mut uint8 n = 0;
-    uint8 base = 1;
-    while n < 10
-        n = n + base;
-        print n + '0';
-        print '\n';
-        if n == 3
+    mut uint8[3] digits = [1, 2, 3];
+    mut uint8 acc = 0;
+    bump(digits);
+    for mut uint8 k = 0; k < 3; k = k + 1
+        acc = acc + digits[k];
+        if k == 1
             break;
         end
     end
-    if n == 3
-        n = add1(n);
-        n = n + 9;
-        n = n - 0;
-    else
-        n = 0;
-    end
-    n
+    acc = acc - 1;
+    acc = add1(acc);
+    print acc + '0';
+    print '\n';
+    acc
 end
 ```
 
-Compiles to Brainfuck that leaves the function result in tape cell 0. `print` writes one byte (BF `.`). Char literals are uint8 values. Non-`main` functions are inlined (no recursion).
+Compiles to Brainfuck that leaves the function result in tape cell 0. `print` writes one byte (BF `.`). Char literals are uint8 values. Fixed `uint8[N]` arrays are contiguous tape cells. Non-`main` functions are inlined (no recursion).
 
 ### Grammar (implemented)
 
@@ -41,10 +41,10 @@ Compiles to Brainfuck that leaves the function result in tape cell 0. `print` wr
 Program     := Function+
 Function    := "fun" Ident "(" [ Param { "," Param } ] ")" "->" Type Statement* [ Expression ] "end" [ ";" ]
 Param       := [ "mut" ] Type Ident
-Type        := "uint8" | "void" | "bool"
+Type        := "uint8" [ "[" Uint8Literal "]" ] | "void" | "bool"
 Statement   := Declaration | Assignment | If | While | For | Print | Read | Break | CallStmt
 Declaration := [ "mut" ] Type Ident "=" Expression ";"
-Assignment  := Ident "=" Expression ";"
+Assignment  := Ident [ "[" Expression "]" ] "=" Expression ";"
 CallStmt    := Ident "(" [ Expression { "," Expression } ] ")" ";"
 If          := "if" Condition Statement* [ "else" Statement* ] "end"
 While       := "while" Condition Statement* "end"
@@ -55,20 +55,25 @@ Break       := "break" ";"
 Condition   := Comparison | BoolPrimary
 Comparison  := Primary ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Primary
 Expression  := Primary { ( "+" | "-" ) Primary }
-Primary     := Uint8Literal | CharLiteral | BoolLiteral | Ident [ "(" [ Args ] ")" ] | "-" Primary
+Primary     := Uint8Literal | CharLiteral | BoolLiteral | ArrayLiteral
+             | Ident [ "[" Expression "]" | "(" [ Args ] ")" ]
+             | "-" Primary
+ArrayLiteral := "[" Expression { "," Expression } "]"
 BoolLiteral := "true" | "false"
 CharLiteral := "'" CharBody "'"
 CharBody    := plain char | "\" ( "n" | "t" | "r" | "\" | "'" | "0" )
 ```
 
 - Entry for codegen must be `main() -> uint8` with no parameters.
-- Locals: `uint8` or `bool` (immutable by default; `mut` to assign). `for` init is `uint8` only.
+- Locals: `uint8` or `bool` (immutable by default; `mut` to assign). `for` init is scalar `uint8` only.
+- Arrays: `uint8[N]` only (`N` ≥ 1). Init with `[…]` of length `N`. Index with `a[i]`; assign `a[i] = …` requires `mut`.
+- Index expressions are uint8. Constant index ≥ `N` is a compile error. Variable index requires `N` ≤ 256. Runtime OOB is undefined (BF wrap).
 - Char literals are uint8 byte values (no separate `char` type yet).
 - Escapes: `\n` `\t` `\r` `\\` `\'` `\0`.
 - Arithmetic: `+`, binary `-`, unary `-` (uint8 wrap).
 - `print` emits one stdout byte from the expression value (BF `.`).
 - `read` stores one stdin byte into an existing `mut uint8` (BF `,`; EOF → 0).
-- Multiple functions allowed. Calls are inlined; recursion is rejected. Scalar args are copied into the callee frame.
+- Multiple functions allowed. Array params are shared (`mut uint8[N]` to write elements). Calls are inlined; recursion is rejected. Scalar args are copied into the callee frame.
 - Void helpers omit a trailing result expression; void calls are statements only (`foo();`).
 - Ordering compares require uint8 operands. Bool conditions use a bool primary or any comparison.
 - `break;` exits the nearest `while` / `for`.
@@ -85,4 +90,4 @@ cmake --build build
 
 ### Not yet
 
-`and`/`or`, `*`/`/`/`%`, bitwise ops, `continue`, arrays, structs, modules, string literals, `char` type keyword, recursion / call stack.
+`and`/`or`, `*`/`/`/`%`, bitwise ops, `continue`, recursion / call stack, index width for `N` > 256 ergonomics, structs, modules, string literals, `char` type keyword.

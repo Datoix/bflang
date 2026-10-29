@@ -127,11 +127,12 @@ TEST_CASE("parser accepts examples/minimal.bfl from disk", "[frontend][parser]")
     const std::string source =
         read_file(std::string{BFLANG_SOURCE_DIR} + "/examples/minimal.bfl");
     const auto ast = parse_ok(source);
-    REQUIRE(ast->functions.size() == 2);
+    REQUIRE(ast->functions.size() == 3);
     CHECK(ast->functions[0].name == "add1");
+    CHECK(ast->functions[1].name == "bump");
     CHECK(ast->functions.back().name == "main");
     CHECK(ast->functions.back().result.kind == bflang::ExpressionKind::Variable);
-    CHECK(ast->functions.back().result.name == "n");
+    CHECK(ast->functions.back().result.name == "acc");
 }
 
 TEST_CASE("parser accepts mut decl assign and add", "[frontend][parser]") {
@@ -261,6 +262,21 @@ TEST_CASE("parser accepts break in while", "[frontend][parser]") {
     n
 end)");
     CHECK(ast->functions[0].statements[1].then_body.back().kind ==
+          bflang::StatementKind::Break);
+}
+
+TEST_CASE("parser accepts array decl index and break", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut uint8[2] a = [1, 2];
+    a[0] = a[1] - 1;
+    while true
+        break;
+    end
+    a[0]
+end)");
+    CHECK(ast->functions[0].statements[0].array_length == 2);
+    CHECK(ast->functions[0].statements[1].is_indexed);
+    CHECK(ast->functions[0].statements[2].then_body[0].kind ==
           bflang::StatementKind::Break);
 }
 

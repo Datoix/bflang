@@ -12,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace bflang {
@@ -32,7 +33,8 @@ private:
 
     [[nodiscard]] std::optional<FunctionDefinition> parse_function();
     [[nodiscard]] std::optional<Parameter> parse_parameter();
-    [[nodiscard]] std::optional<TypeName> parse_type();
+    /// Parses `uint8` / `bool` / `void`, optional `[N]` after `uint8`.
+    [[nodiscard]] std::optional<std::pair<TypeName, std::size_t>> parse_type();
     [[nodiscard]] bool starts_declaration() const;
     [[nodiscard]] bool starts_assignment() const;
     [[nodiscard]] bool starts_call_statement() const;
@@ -51,6 +53,8 @@ private:
     [[nodiscard]] std::optional<Expression> parse_expression();
     [[nodiscard]] std::optional<Expression> parse_condition();
     [[nodiscard]] std::optional<Expression> parse_primary();
+    [[nodiscard]] std::optional<Expression> parse_array_literal();
+    [[nodiscard]] std::optional<std::size_t> parse_array_length();
 
     void error_at(const Token& token, std::string_view message);
 
