@@ -2,8 +2,6 @@
 
 Custom programming language that compiles to Brainfuck, plus a Brainfuck interpreter.
 
-This repository is currently a **scaffold**: CMake targets, module stubs, and a Catch2 smoke test. Language design and real codegen come later.
-
 ## Requirements
 
 - CMake 3.20+
@@ -19,8 +17,8 @@ cmake --build build
 
 Binaries land in `build/src/`:
 
-- `bflangc` — compiler driver (stub)
-- `bflangbf` — Brainfuck runner (stub)
+- `bflangc` — compile `.bfl` → Brainfuck (stdout or file)
+- `bflangbf` — run Brainfuck
 
 ## Test
 
@@ -36,17 +34,11 @@ ctest --test-dir build --output-on-failure
 | `src/` | Library implementation + CLI tools |
 | `tests/` | Catch2 tests |
 | `examples/` | Sample `.bfl` programs |
-| `docs/syntax.md` | What the frontend currently accepts |
+| `docs/syntax.md` | What the compiler currently accepts |
 
 ## Language
 
-Minimal program (compiles to BF; value left in tape cell 0):
-
-```bfl
-fun main() -> uint8
-    42
-end
-```
+Living showcase (all current features): [`examples/minimal.bfl`](examples/minimal.bfl).
 
 ```bash
 ./build/src/bflangc examples/minimal.bfl
