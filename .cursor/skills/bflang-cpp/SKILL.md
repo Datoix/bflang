@@ -51,7 +51,12 @@ type(scope): short summary
   `ci`, `chore`, `style`
 - **scope** (required for this repo): short area, e.g. `bf`, `frontend`, `ir`,
   `codegen`, `cmake`, `skills`, `cursor`
-- **summary**: imperative, lowercase, no trailing period; focus on *why* / outcome
+- **summary**: imperative, lowercase, no trailing period; state **what was added/changed**
+  only — minimal, concrete
+
+**No slop.** Do not write essay bodies, marketing tone, or meta labels such as
+`Phase 1`, `MVP`, `for now`, `smallest program`, `so that…`, or filler why-stories.
+Prefer a single subject line. Body only if needed to list concrete files/APIs.
 
 Examples:
 
@@ -59,14 +64,13 @@ Examples:
 feat(bf): add bytecode Brainfuck interpreter
 fix(bf): reject pointer move past left edge
 test(bf): cover Hello World and EOF input
-docs(skills): document commit message conventions
-refactor(frontend): rename token fields for clarity
+docs(skills): add commit message conventions
+feat(frontend): add lexer and parser for fun main
 build(cmake): fetch Catch2 v3.5.4
 chore(gitignore): ignore FetchContent _deps
 ```
 
-Do not use free-form subjects like `update stuff` or `Init`. Keep the subject
-≤ ~72 characters; optional body after a blank line for details.
+Do not use free-form subjects like `update stuff` or `Init`. Subject ≤ ~72 chars.
 
 ## Build targets
 
@@ -83,5 +87,5 @@ source (.bfl) → lexer → parser/AST → IR → Brainfuck codegen → .bf
                                     bflangbf interpreter
 ```
 
-Do not invent language syntax or real codegen unless the user asks; keep stubs
-honest and documented until design is decided.
+Language surface currently implemented: see [`docs/syntax.md`](../../docs/syntax.md).
+Do not invent syntax beyond that doc unless the user asks.

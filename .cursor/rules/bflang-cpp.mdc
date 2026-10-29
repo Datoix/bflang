@@ -11,6 +11,6 @@ alwaysApply: true
 - Comment important modules/types/members/params extensively — no empty filler,
   no restating names.
 - Tests with Catch2; targets `bflang`, `bflangc`, `bflangbf`, `bflang_tests`.
-- Commits: `type(scope): summary` — e.g. `feat(bf): ...`, `docs(skills): ...`,
-  `test(bf): ...`, `fix(tape): ...`.
+- Commits: `type(scope): summary` — minimal, what changed only. No slop, no
+  `Phase N` / MVP / filler bodies. e.g. `feat(frontend): add lexer and parser for fun main`.
 - Full detail: follow the project skill `.cursor/skills/bflang-cpp/SKILL.md`.
