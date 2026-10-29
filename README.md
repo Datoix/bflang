@@ -38,14 +38,18 @@ ctest --test-dir build --output-on-failure
 | `examples/` | Sample `.bfl` programs |
 | `docs/syntax.md` | What the frontend currently accepts |
 
-## Language (Phase 1)
+## Language
 
-Minimal program (lexer + parser only so far):
+Minimal program (compiles to BF; value left in tape cell 0):
 
 ```bfl
 fun main() -> uint8
     42
 end
+```
+
+```bash
+./build/src/bflangc examples/minimal.bfl
 ```
 
 See [docs/syntax.md](docs/syntax.md).

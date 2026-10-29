@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file brainfuck.hpp
-/// IR → Brainfuck text (`><+-.,[]`) for `.bf` output or the interpreter.
+/// IR → Brainfuck text for `.bf` output or the interpreter.
 
 #include "bflang/ir/ir.hpp"
 
@@ -9,8 +9,7 @@
 
 namespace bflang {
 
-/// Lower `module` to BF source. Stub returns empty string (not a defined
-/// “empty program” contract yet).
+/// Emit Brainfuck for `module`. `SetCellImm` at cell 0 becomes that many `+`.
 [[nodiscard]] std::string generate_brainfuck(const IrModule& module);
 
 }  // namespace bflang

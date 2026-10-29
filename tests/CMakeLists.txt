@@ -5,6 +5,7 @@ add_executable(bflang_tests
     bf/interpreter_tests.cpp
     frontend/lexer_tests.cpp
     frontend/parser_tests.cpp
+    codegen/literal_main_tests.cpp
 )
 
 target_link_libraries(bflang_tests

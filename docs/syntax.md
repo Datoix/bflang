@@ -1,15 +1,16 @@
 # bflang syntax
 
-Full-language decisions live in the project plan. This file tracks what the
-**compiler currently accepts**.
+This file tracks what the **compiler currently accepts**.
 
-## Phase 1 (current) — minimal program
+## Current program shape
 
 ```bfl
 fun main() -> uint8
     42
 end
 ```
+
+Compiles to Brainfuck that leaves `42` in tape cell 0 (`bflangc file.bfl`).
 
 ### Grammar (implemented)
 
@@ -21,8 +22,7 @@ Block    := Expr "end" [ ";" ]
 Expr     := Uint8Lit
 ```
 
-- `main` is a normal identifier; entry-point checking comes later.
-- Trailing expression is the function result (no `return` required yet).
+- Entry for codegen must be `main() -> uint8` with a uint8 literal body.
 - `//` line comments are skipped by the lexer.
 - Optional `;` after `end`.
 

@@ -4,6 +4,7 @@ add_library(bflang
     frontend/parser.cpp
     ir/ir.cpp
     codegen/brainfuck.cpp
+    compile.cpp
     bf/interpreter.cpp
     bf/tape.cpp
 )
