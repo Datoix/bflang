@@ -30,6 +30,7 @@ enum class TokenKind {
     KwFalse,
     KwPrint,
     KwRead,
+    KwBreak,
 
     LParen,
     RParen,

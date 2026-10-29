@@ -38,6 +38,8 @@ struct Lowering {
     std::size_t cond_cell = 0;    ///< while / if condition (0 or 1).
     std::size_t else_flag = 0;    ///< if/else and less-than branch select.
     std::size_t zero_probe = 0;   ///< Non-destructive zero tests.
+    std::size_t break_flag = 0;   ///< Set by `break;` to exit the nearest loop.
+    std::size_t loop_depth = 0;
 
     void emit(IrInstruction instruction) {
         module.instructions.push_back(instruction);
@@ -357,17 +359,47 @@ struct Lowering {
         }
         go_to(cond_cell);
         loop_open();
+        ++loop_depth;
         if (!lower_statements(body)) {
+            --loop_depth;
             return false;
         }
+        --loop_depth;
+
+        // If break_flag set: clear cond. Else: optional step + re-eval cond.
+        set_immediate(else_flag, 1);
+        go_to(break_flag);
+        loop_open();
+        set_immediate(else_flag, 0);
+        set_immediate(cond_cell, 0);
+        go_to(break_flag);
+        clear();
+        loop_close();
+
+        go_to(else_flag);
+        loop_open();
         if (after_body != nullptr && !(*after_body)()) {
             return false;
         }
         if (!eval_into(condition, cond_cell)) {
             return false;
         }
+        go_to(else_flag);
+        clear();
+        loop_close();
+
         go_to(cond_cell);
         loop_close();
+        return true;
+    }
+
+    [[nodiscard]] bool lower_break() {
+        if (loop_depth == 0) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "break outside of loop");
+            return false;
+        }
+        set_immediate(break_flag, 1);
         return true;
     }
 
@@ -454,6 +486,8 @@ struct Lowering {
                 return lower_print(statement);
             case StatementKind::Read:
                 return lower_read(statement);
+            case StatementKind::Break:
+                return lower_break();
         }
         return false;
     }
@@ -604,6 +638,7 @@ std::optional<IrModule> lower_to_ir(const Program& program,
     lowering.cond_cell = planned.size() + 4;
     lowering.else_flag = planned.size() + 5;
     lowering.zero_probe = planned.size() + 6;
+    lowering.break_flag = planned.size() + 7;
 
     if (!lowering.lower_statements(function.statements)) {
         return std::nullopt;

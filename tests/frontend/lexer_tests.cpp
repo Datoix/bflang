@@ -104,21 +104,22 @@ TEST_CASE("lexer rejects multi-character literal body", "[frontend][lexer]") {
 
 TEST_CASE("lexer tokenizes control flow and comparisons", "[frontend][lexer]") {
     const auto tokens =
-        lex("if while for else == != < <= > >= true false print read");
+        lex("if while for else break == != < <= > >= true false print read");
     CHECK(tokens[0].kind == bflang::TokenKind::KwIf);
     CHECK(tokens[1].kind == bflang::TokenKind::KwWhile);
     CHECK(tokens[2].kind == bflang::TokenKind::KwFor);
     CHECK(tokens[3].kind == bflang::TokenKind::KwElse);
-    CHECK(tokens[4].kind == bflang::TokenKind::EqualEqual);
-    CHECK(tokens[5].kind == bflang::TokenKind::BangEqual);
-    CHECK(tokens[6].kind == bflang::TokenKind::Less);
-    CHECK(tokens[7].kind == bflang::TokenKind::LessEqual);
-    CHECK(tokens[8].kind == bflang::TokenKind::Greater);
-    CHECK(tokens[9].kind == bflang::TokenKind::GreaterEqual);
-    CHECK(tokens[10].kind == bflang::TokenKind::KwTrue);
-    CHECK(tokens[11].kind == bflang::TokenKind::KwFalse);
-    CHECK(tokens[12].kind == bflang::TokenKind::KwPrint);
-    CHECK(tokens[13].kind == bflang::TokenKind::KwRead);
+    CHECK(tokens[4].kind == bflang::TokenKind::KwBreak);
+    CHECK(tokens[5].kind == bflang::TokenKind::EqualEqual);
+    CHECK(tokens[6].kind == bflang::TokenKind::BangEqual);
+    CHECK(tokens[7].kind == bflang::TokenKind::Less);
+    CHECK(tokens[8].kind == bflang::TokenKind::LessEqual);
+    CHECK(tokens[9].kind == bflang::TokenKind::Greater);
+    CHECK(tokens[10].kind == bflang::TokenKind::GreaterEqual);
+    CHECK(tokens[11].kind == bflang::TokenKind::KwTrue);
+    CHECK(tokens[12].kind == bflang::TokenKind::KwFalse);
+    CHECK(tokens[13].kind == bflang::TokenKind::KwPrint);
+    CHECK(tokens[14].kind == bflang::TokenKind::KwRead);
 }
 
 TEST_CASE("lexer tokenizes minus and arrow", "[frontend][lexer]") {

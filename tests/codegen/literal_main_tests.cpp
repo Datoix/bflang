@@ -221,18 +221,49 @@ TEST_CASE("codegen subtraction and unary negate", "[codegen]") {
 end)") == 6);
 }
 
+TEST_CASE("codegen break exits while early", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 n = 0;
+    while n < 10
+        n = n + 1;
+        if n == 3
+            break;
+        end
+    end
+    n
+end)") == 3);
+}
+
+TEST_CASE("codegen break exits for early", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 acc = 0;
+    for mut uint8 k = 0; k < 5; k = k + 1
+        acc = acc + 1;
+        if k == 1
+            break;
+        end
+    end
+    acc
+end)") == 2);
+}
+
+TEST_CASE("codegen rejects break outside loop", "[codegen]") {
+    CHECK(compile_fails(R"(fun main() -> uint8
+    break;
+    0
+end)"));
+}
+
 TEST_CASE("codegen runs examples/minimal.bfl showcase", "[codegen]") {
     const std::string source = R"(fun main() -> uint8
     mut uint8 n = 0;
     uint8 base = 1;
-    mut bool ok = true;
-    while ok
-        if n < 3
-            n = n + base;
-            print n + '0';
-            print '\n';
-        else
-            ok = false;
+    while n < 10
+        n = n + base;
+        print n + '0';
+        print '\n';
+        if n == 3
+            break;
         end
     end
     if n == 3
