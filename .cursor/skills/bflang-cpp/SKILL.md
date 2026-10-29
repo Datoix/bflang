@@ -54,6 +54,11 @@ would say “IR module” or “keyword fun”, `IrModule` / `KwFun` is enough.
 
 ## Commit messages
 
+**Confirm before committing.** Never run `git commit` until the user has
+explicitly approved the proposed split and subject lines in this chat. When
+asked to commit, show the planned commit(s) (files + messages) and wait for
+confirmation; do not commit “while you’re at it.”
+
 Use [Conventional Commits](https://www.conventionalcommits.org/)-style subjects:
 
 ```text
