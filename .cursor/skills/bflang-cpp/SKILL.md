@@ -36,8 +36,10 @@ Apply these rules on every change in this repository.
 
 ## Testing
 
+- Tests are **required** for new behavior: happy path and important error paths.
 - Unit / integration tests use **Catch2** only (`Catch2::Catch2WithMain`).
 - Prefer focused `TEST_CASE` names; keep smoke tests under `tests/smoke/`.
+- Frontend tests live under `tests/frontend/`; BF runtime under `tests/bf/`.
 
 ## Commit messages
 

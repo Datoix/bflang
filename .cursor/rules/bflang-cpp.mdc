@@ -10,7 +10,8 @@ alwaysApply: true
 - Indent with 4 spaces in all file types (including CMake).
 - Comment important modules/types/members/params extensively — no empty filler,
   no restating names.
-- Tests with Catch2; targets `bflang`, `bflangc`, `bflangbf`, `bflang_tests`.
+- Tests required for new behavior (happy path + key errors); Catch2 only.
+  Targets: `bflang`, `bflangc`, `bflangbf`, `bflang_tests`.
 - Commits: `type(scope): summary` — minimal, what changed only. No slop, no
   `Phase N` / MVP / filler bodies. e.g. `feat(frontend): add lexer and parser for fun main`.
 - Full detail: follow the project skill `.cursor/skills/bflang-cpp/SKILL.md`.
