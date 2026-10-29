@@ -223,6 +223,19 @@ end)");
     CHECK(ast->functions[0].statements[2].kind == bflang::StatementKind::Print);
 }
 
+TEST_CASE("parser accepts break in while", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut uint8 n = 0;
+    while n < 10
+        n = n + 1;
+        break;
+    end
+    n
+end)");
+    CHECK(ast->functions[0].statements[1].then_body.back().kind ==
+          bflang::StatementKind::Break);
+}
+
 TEST_CASE("parser accepts bool local and relational condition",
           "[frontend][parser]") {
     const auto ast = parse_ok(R"(fun main() -> uint8
