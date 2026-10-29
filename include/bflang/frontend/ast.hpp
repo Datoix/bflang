@@ -21,10 +21,12 @@ enum class ExpressionKind {
     CharLiteral,  ///< `'…'` — stored in `uint8_value`.
     BoolLiteral,
     Variable,
-    Call,  ///< `name(args…)` — `elements` holds arguments.
+    Index,         ///< `name[index]` — `left` holds the index expression.
+    ArrayLiteral,  ///< `[e0, e1, …]` — `elements` holds the values.
+    Call,          ///< `name(args…)` — `elements` holds arguments.
     Add,
-    Sub,     ///< Binary `left - right`.
-    Negate,  ///< Unary `-right`.
+    Sub,           ///< Binary `left - right`.
+    Negate,        ///< Unary `-right`.
     Equal,
     NotEqual,
     Less,
@@ -33,7 +35,7 @@ enum class ExpressionKind {
     GreaterEqual,
 };
 
-/// Value-producing node (literals, variable, ops, calls, comparisons).
+/// Value-producing node (literals, variable, ops, calls, indexing).
 struct Expression {
     ExpressionKind kind = ExpressionKind::Uint8Literal;
     std::uint8_t uint8_value = 0;
@@ -46,7 +48,7 @@ struct Expression {
 
 enum class StatementKind {
     Declaration,
-    Assignment,
+    Assignment,  ///< `name = expr` or `name[index] = expr` when `is_indexed`.
     If,
     While,
     For,
@@ -56,10 +58,11 @@ enum class StatementKind {
     ExpressionStatement,  ///< Call used as a statement (`foo();`).
 };
 
-/// Function parameter (`mut?` type name).
+/// Function parameter (`mut?` type name, optional `uint8[N]`).
 struct Parameter {
     bool is_mutable = false;
     TypeName type = TypeName::Uint8;
+    std::size_t array_length = 0;  ///< 0 = scalar; >0 = `uint8[N]`.
     std::string name;
 };
 
@@ -68,8 +71,13 @@ struct Statement {
     StatementKind kind = StatementKind::Declaration;
     bool is_mutable = false;
     TypeName type = TypeName::Uint8;
+    /// 0 = scalar local; >0 = `uint8[N]` local length.
+    std::size_t array_length = 0;
     std::string name;
     Expression expression;
+    /// True for `name[index] = expression` assignments.
+    bool is_indexed = false;
+    Expression index;
 
     Expression condition;
     std::vector<Statement> then_body;
@@ -85,7 +93,7 @@ struct FunctionDefinition {
     TypeName return_type = TypeName::Uint8;
     std::vector<Parameter> parameters;
     std::vector<Statement> statements;
-    /// Trailing expression: function result (no `;`). Omitted for `void`.
+    /// Trailing expression: function result (no `;`).
     Expression result;
 };
 

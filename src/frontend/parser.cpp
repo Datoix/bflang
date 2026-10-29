@@ -72,11 +72,43 @@ void Parser::error_at(const Token& token, std::string_view message) {
     diagnostics_.emit(DiagnosticSeverity::Error, token.location, message);
 }
 
-std::optional<TypeName> Parser::parse_type() {
+std::optional<std::size_t> Parser::parse_array_length() {
+    if (!check(TokenKind::Uint8Literal)) {
+        error_at(peek(), "expected array length");
+        return std::nullopt;
+    }
+    const Token& lit = advance();
+    std::size_t value = 0;
+    const auto* first = lit.text.data();
+    const auto* last = first + lit.text.size();
+    const auto result = std::from_chars(first, last, value);
+    if (result.ec != std::errc{} || result.ptr != last || value == 0) {
+        error_at(lit, "array length must be a positive integer");
+        return std::nullopt;
+    }
+    return value;
+}
+
+std::optional<std::pair<TypeName, std::size_t>> Parser::parse_type() {
     for (const auto& [token_kind, type] : kTypeKeywords) {
-        if (match(token_kind)) {
-            return type;
+        if (!match(token_kind)) {
+            continue;
         }
+        std::size_t array_length = 0;
+        if (type == TypeName::Uint8 && match(TokenKind::LBracket)) {
+            const auto length = parse_array_length();
+            if (!length) {
+                return std::nullopt;
+            }
+            if (!expect(TokenKind::RBracket, "expected ']' after array length")) {
+                return std::nullopt;
+            }
+            array_length = *length;
+        } else if (match(TokenKind::LBracket)) {
+            error_at(peek(), "only uint8 arrays are supported");
+            return std::nullopt;
+        }
+        return std::pair{type, array_length};
     }
     error_at(peek(), "expected type name");
     return std::nullopt;
@@ -88,7 +120,29 @@ bool Parser::starts_declaration() const {
 }
 
 bool Parser::starts_assignment() const {
-    return check(TokenKind::Ident) && peek_next().kind == TokenKind::Equal;
+    if (!check(TokenKind::Ident)) {
+        return false;
+    }
+    if (peek_next().kind == TokenKind::Equal) {
+        return true;
+    }
+    // Indexed assign: Ident '[' … ']' '=' — not a bare index expression.
+    if (peek_next().kind != TokenKind::LBracket) {
+        return false;
+    }
+    std::size_t i = index_ + 2;
+    int depth = 1;
+    while (i < tokens_.size() && depth > 0) {
+        if (tokens_[i].kind == TokenKind::LBracket) {
+            ++depth;
+        } else if (tokens_[i].kind == TokenKind::RBracket) {
+            --depth;
+        } else if (tokens_[i].kind == TokenKind::EndOfFile) {
+            return false;
+        }
+        ++i;
+    }
+    return i < tokens_.size() && tokens_[i].kind == TokenKind::Equal;
 }
 
 bool Parser::starts_call_statement() const {
@@ -119,7 +173,35 @@ bool Parser::starts_statement() const {
                       TokenKind::KwPrint, TokenKind::KwRead, TokenKind::KwBreak});
 }
 
+std::optional<Expression> Parser::parse_array_literal() {
+    Expression expression;
+    expression.kind = ExpressionKind::ArrayLiteral;
+    advance();  // [
+    if (match(TokenKind::RBracket)) {
+        error_at(peek(), "array literal cannot be empty");
+        return std::nullopt;
+    }
+    while (true) {
+        auto element = parse_expression();
+        if (!element) {
+            return std::nullopt;
+        }
+        expression.elements.push_back(std::move(*element));
+        if (match(TokenKind::Comma)) {
+            continue;
+        }
+        break;
+    }
+    if (!expect(TokenKind::RBracket, "expected ']' after array literal")) {
+        return std::nullopt;
+    }
+    return expression;
+}
+
 std::optional<Expression> Parser::parse_primary() {
+    if (check(TokenKind::LBracket)) {
+        return parse_array_literal();
+    }
     if (match(TokenKind::Minus)) {
         auto operand = parse_primary();
         if (!operand) {
@@ -147,7 +229,6 @@ std::optional<Expression> Parser::parse_primary() {
     }
     if (check(TokenKind::CharLiteral)) {
         const Token& lit = advance();
-        // Expected shapes: 'x' or '\y' (y in n t r \ ' 0).
         if (lit.text.size() < 3 || lit.text.front() != '\'' ||
             lit.text.back() != '\'') {
             error_at(lit, "invalid character literal");
@@ -204,6 +285,18 @@ std::optional<Expression> Parser::parse_primary() {
     if (check(TokenKind::Ident)) {
         Expression expression;
         expression.name = std::string{advance().text};
+        if (match(TokenKind::LBracket)) {
+            auto index = parse_expression();
+            if (!index) {
+                return std::nullopt;
+            }
+            if (!expect(TokenKind::RBracket, "expected ']' after index")) {
+                return std::nullopt;
+            }
+            expression.kind = ExpressionKind::Index;
+            expression.left = std::make_unique<Expression>(std::move(*index));
+            return expression;
+        }
         if (match(TokenKind::LParen)) {
             expression.kind = ExpressionKind::Call;
             if (!check(TokenKind::RParen)) {
@@ -283,7 +376,6 @@ std::optional<Expression> Parser::parse_condition() {
     }
 
     if (!have_compare) {
-        // Bare bool primary (literal or variable) as condition.
         return left;
     }
 
@@ -307,7 +399,8 @@ std::optional<Statement> Parser::parse_declaration() {
     if (!type) {
         return std::nullopt;
     }
-    statement.type = *type;
+    statement.type = type->first;
+    statement.array_length = type->second;
 
     if (!check(TokenKind::Ident)) {
         error_at(peek(), "expected variable name");
@@ -334,6 +427,17 @@ std::optional<Statement> Parser::parse_assignment(bool require_semicolon) {
     Statement statement;
     statement.kind = StatementKind::Assignment;
     statement.name = std::string{advance().text};
+    if (match(TokenKind::LBracket)) {
+        statement.is_indexed = true;
+        auto index = parse_expression();
+        if (!index) {
+            return std::nullopt;
+        }
+        statement.index = std::move(*index);
+        if (!expect(TokenKind::RBracket, "expected ']' after index")) {
+            return std::nullopt;
+        }
+    }
     if (!expect(TokenKind::Equal, "expected '='")) {
         return std::nullopt;
     }
@@ -429,6 +533,7 @@ std::optional<Statement> Parser::parse_for() {
     }
     statement.is_mutable = init->is_mutable;
     statement.type = init->type;
+    statement.array_length = init->array_length;
     statement.name = init->name;
     statement.expression = std::move(init->expression);
 
@@ -526,6 +631,7 @@ std::optional<Statement> Parser::parse_statement() {
         return parse_declaration();
     }
     if (starts_call_statement()) {
+        // Call used as a statement: `foo(...);`
         auto call = parse_primary();
         if (!call || call->kind != ExpressionKind::Call) {
             return std::nullopt;
@@ -552,7 +658,8 @@ std::optional<Parameter> Parser::parse_parameter() {
     if (!type) {
         return std::nullopt;
     }
-    parameter.type = *type;
+    parameter.type = type->first;
+    parameter.array_length = type->second;
     if (!check(TokenKind::Ident)) {
         error_at(peek(), "expected parameter name");
         return std::nullopt;
@@ -599,7 +706,11 @@ std::optional<FunctionDefinition> Parser::parse_function() {
     if (!return_type) {
         return std::nullopt;
     }
-    function.return_type = *return_type;
+    if (return_type->second != 0) {
+        error_at(peek(), "functions cannot return arrays");
+        return std::nullopt;
+    }
+    function.return_type = return_type->first;
 
     while (starts_statement()) {
         auto statement = parse_statement();

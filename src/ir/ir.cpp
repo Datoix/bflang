@@ -1,13 +1,9 @@
 /// @file ir.cpp
 /// AST → IR implementation.
 ///
-/// `Lowering` (anonymous namespace) is the private worker behind `lower_to_ir`:
-/// name→cell map, emit helpers, expression eval, and control-flow patterns.
-/// Not in the header on purpose — callers only need `lower_to_ir` / `IrModule`.
-///
-/// Tape layout after planning:
+/// Tape layout:
 /// `[main locals…][inline frame pool…][scratch0…3][cond][else_flag][zero_probe][break_flag]`.
-/// Non-recursive calls are inlined; callee params/locals use the frame pool.
+/// Non-recursive calls are inlined; callee scalars/locals use the frame pool.
 
 #include "bflang/ir/ir.hpp"
 
@@ -24,9 +20,16 @@ namespace {
 
 struct LocalBinding {
     std::size_t cell = 0;
+    std::size_t length = 1;  ///< 1 for scalars; N for `uint8[N]`.
     bool is_mutable = false;
+    bool is_array = false;
     TypeName type = TypeName::Uint8;
 };
+
+[[nodiscard]] bool is_byte_literal(ExpressionKind kind) {
+    return kind == ExpressionKind::Uint8Literal ||
+           kind == ExpressionKind::CharLiteral;
+}
 
 [[nodiscard]] std::size_t count_local_cells(const FunctionDefinition& function) {
     std::size_t cells = 0;
@@ -35,7 +38,7 @@ struct LocalBinding {
             for (const Statement& statement : statements) {
                 if (statement.kind == StatementKind::Declaration ||
                     statement.kind == StatementKind::For) {
-                    ++cells;
+                    cells += statement.array_length == 0 ? 1 : statement.array_length;
                 }
                 if (statement.kind == StatementKind::If) {
                     walk(statement.then_body);
@@ -50,7 +53,16 @@ struct LocalBinding {
     return cells;
 }
 
-/// Mutable lowering state while walking one function body (or inlined callee).
+[[nodiscard]] std::size_t count_scalar_params(const FunctionDefinition& function) {
+    std::size_t cells = 0;
+    for (const Parameter& parameter : function.parameters) {
+        if (parameter.array_length == 0) {
+            ++cells;
+        }
+    }
+    return cells;
+}
+
 struct Lowering {
     Diagnostics& diagnostics;
     const Program& program;
@@ -62,14 +74,15 @@ struct Lowering {
     std::size_t frame_base = 0;
     std::size_t frame_ptr = 0;
 
-    std::size_t scratch0 = 0;     ///< CopyCell / AddCell temp (codegen).
-    std::size_t scratch1 = 0;     ///< Compare left working cell.
-    std::size_t scratch2 = 0;     ///< Compare right working cell.
-    std::size_t scratch3 = 0;     ///< Compare / bool invert flag.
-    std::size_t cond_cell = 0;    ///< while / if condition (0 or 1).
-    std::size_t else_flag = 0;    ///< if/else and less-than branch select.
-    std::size_t zero_probe = 0;   ///< Non-destructive zero tests.
-    std::size_t break_flag = 0;   ///< Set by `break;` to exit the nearest loop.
+    std::size_t scratch0 = 0;
+    std::size_t scratch1 = 0;
+    std::size_t scratch2 = 0;
+    std::size_t scratch3 = 0;
+    std::size_t cond_cell = 0;
+    std::size_t else_flag = 0;
+    std::size_t zero_probe = 0;
+    std::size_t break_flag = 0;
+    std::size_t index_flag = 0;  ///< Match flag for variable indexing (not else_flag).
     std::size_t loop_depth = 0;
 
     void emit(IrInstruction instruction) {
@@ -118,7 +131,6 @@ struct Lowering {
         emit(IrInstruction{IrInstructionKind::LoopClose, 0, 0, 0});
     }
 
-    /// target -= amount_cell; amount_cell cleared. Uses uint8 wrap.
     void subtract_into(std::size_t amount_cell, std::size_t target) {
         go_to(amount_cell);
         loop_open();
@@ -129,7 +141,6 @@ struct Lowering {
         loop_close();
     }
 
-    /// dest = 1 if cell == 0 else 0. Destroys cell. Uses scratch3 as flag.
     void is_zero_into(std::size_t cell, std::size_t dest) {
         set_immediate(scratch3, 1);
         go_to(cell);
@@ -141,7 +152,6 @@ struct Lowering {
         copy_cell(scratch3, dest);
     }
 
-    /// Invert 0/1 in place using scratch3.
     void invert_bool(std::size_t cell) {
         set_immediate(scratch3, 1);
         go_to(cell);
@@ -153,13 +163,11 @@ struct Lowering {
         copy_cell(scratch3, cell);
     }
 
-    /// dest = 1 iff a_cell < b_cell. Destroys both working cells.
     void less_than_into(std::size_t a_cell, std::size_t b_cell,
                         std::size_t dest) {
         set_immediate(dest, 0);
         go_to(b_cell);
         loop_open();
-        // scratch3 = 1 if a_cell == 0 (probe without destroying a yet).
         copy_cell(a_cell, zero_probe);
         is_zero_into(zero_probe, scratch3);
 
@@ -188,25 +196,32 @@ struct Lowering {
         loop_close();
     }
 
-    [[nodiscard]] std::optional<std::size_t> lookup(const std::string& name) {
+    [[nodiscard]] std::optional<LocalBinding> lookup_binding(
+        const std::string& name) {
         const auto it = locals.find(name);
         if (it == locals.end()) {
             diagnostics.emit(DiagnosticSeverity::Error, {},
                              "unknown variable");
             return std::nullopt;
         }
-        return it->second.cell;
+        return it->second;
     }
 
     [[nodiscard]] bool is_uint8_operand(const Expression& expression) {
-        if (expression.kind == ExpressionKind::Uint8Literal ||
-            expression.kind == ExpressionKind::CharLiteral ||
+        if (is_byte_literal(expression.kind) ||
+            expression.kind == ExpressionKind::Index ||
             expression.kind == ExpressionKind::Negate) {
             return true;
         }
         if (expression.kind == ExpressionKind::Variable) {
             const auto it = locals.find(expression.name);
-            return it != locals.end() && it->second.type == TypeName::Uint8;
+            return it != locals.end() && !it->second.is_array &&
+                   it->second.type == TypeName::Uint8;
+        }
+        if (expression.kind == ExpressionKind::Call) {
+            const auto it = functions.find(expression.name);
+            return it != functions.end() &&
+                   it->second->return_type == TypeName::Uint8;
         }
         if (expression.kind == ExpressionKind::Add ||
             expression.kind == ExpressionKind::Sub) {
@@ -217,47 +232,17 @@ struct Lowering {
         return false;
     }
 
-    [[nodiscard]] bool expression_ok(const Expression& expression) {
-        switch (expression.kind) {
-            case ExpressionKind::Uint8Literal:
-            case ExpressionKind::CharLiteral:
-            case ExpressionKind::BoolLiteral:
-            case ExpressionKind::Variable:
-            case ExpressionKind::Call:
-                return true;
-            case ExpressionKind::Negate:
-                return expression.right && expression_ok(*expression.right);
-            case ExpressionKind::Add:
-            case ExpressionKind::Sub:
-                if (!expression.left || !expression.right) {
-                    return false;
-                }
-                return expression_ok(*expression.left) &&
-                       expression_ok(*expression.right);
-            case ExpressionKind::Equal:
-            case ExpressionKind::NotEqual:
-            case ExpressionKind::Less:
-            case ExpressionKind::LessEqual:
-            case ExpressionKind::Greater:
-            case ExpressionKind::GreaterEqual:
-                if (!expression.left || !expression.right) {
-                    return false;
-                }
-                return expression_ok(*expression.left) &&
-                       expression_ok(*expression.right);
-        }
-        return false;
-    }
-
+    [[nodiscard]] bool expression_ok(const Expression& expression);
     [[nodiscard]] bool eval_into(const Expression& expression,
                                  std::size_t dest_cell);
+    [[nodiscard]] bool lower_statements(const std::vector<Statement>& statements);
+    [[nodiscard]] bool lower_statement(const Statement& statement);
 
     [[nodiscard]] bool eval_compare(const Expression& expression,
                                     std::size_t dest_cell) {
         if (!expression.left || !expression.right) {
             return false;
         }
-
         const bool ordering =
             expression.kind == ExpressionKind::Less ||
             expression.kind == ExpressionKind::LessEqual ||
@@ -269,14 +254,12 @@ struct Lowering {
                              "ordering compares require uint8 operands");
             return false;
         }
-
         if (!eval_into(*expression.left, scratch1)) {
             return false;
         }
         if (!eval_into(*expression.right, scratch2)) {
             return false;
         }
-
         switch (expression.kind) {
             case ExpressionKind::Equal:
                 subtract_into(scratch2, scratch1);
@@ -311,12 +294,7 @@ struct Lowering {
         const Expression& left = *expression.left;
         const Expression& right = *expression.right;
 
-        const auto is_byte_lit = [](ExpressionKind kind) {
-            return kind == ExpressionKind::Uint8Literal ||
-                   kind == ExpressionKind::CharLiteral;
-        };
-
-        if (is_byte_lit(left.kind) && is_byte_lit(right.kind)) {
+        if (is_byte_literal(left.kind) && is_byte_literal(right.kind)) {
             const std::uint8_t value =
                 subtract ? static_cast<std::uint8_t>(left.uint8_value -
                                                      right.uint8_value)
@@ -329,7 +307,7 @@ struct Lowering {
         if (!eval_into(left, dest_cell)) {
             return false;
         }
-        if (is_byte_lit(right.kind)) {
+        if (is_byte_literal(right.kind)) {
             go_to(dest_cell);
             if (subtract) {
                 sub_immediate(right.uint8_value);
@@ -345,6 +323,113 @@ struct Lowering {
             subtract_into(scratch1, dest_cell);
         } else {
             add_cell(scratch1, dest_cell);
+        }
+        return true;
+    }
+
+    [[nodiscard]] bool eval_index(const Expression& expression,
+                                  std::size_t dest_cell) {
+        const auto binding = lookup_binding(expression.name);
+        if (!binding) {
+            return false;
+        }
+        if (!binding->is_array) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "index requires an array");
+            return false;
+        }
+        if (!expression.left) {
+            return false;
+        }
+        const Expression& index = *expression.left;
+        if (is_byte_literal(index.kind)) {
+            if (index.uint8_value >= binding->length) {
+                diagnostics.emit(DiagnosticSeverity::Error, {},
+                                 "array index out of bounds");
+                return false;
+            }
+            copy_cell(binding->cell + index.uint8_value, dest_cell);
+            return true;
+        }
+        if (binding->length > 256) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "variable index requires array length <= 256");
+            return false;
+        }
+        // Keep index in zero_probe so we can still clear dest (may be scratch1).
+        if (!eval_into(index, zero_probe)) {
+            return false;
+        }
+        set_immediate(dest_cell, 0);
+        for (std::size_t offset = 0; offset < binding->length; ++offset) {
+            copy_cell(zero_probe, scratch2);
+            set_immediate(scratch3, static_cast<std::uint8_t>(offset));
+            subtract_into(scratch3, scratch2);
+            is_zero_into(scratch2, index_flag);
+            go_to(index_flag);
+            loop_open();
+            copy_cell(binding->cell + offset, dest_cell);
+            go_to(index_flag);
+            clear();
+            loop_close();
+        }
+        return true;
+    }
+
+    [[nodiscard]] bool store_index(const std::string& name,
+                                   const Expression& index,
+                                   const Expression& value) {
+        const auto binding = lookup_binding(name);
+        if (!binding) {
+            return false;
+        }
+        if (!binding->is_array) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "index requires an array");
+            return false;
+        }
+        if (!binding->is_mutable) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "cannot assign to immutable variable");
+            return false;
+        }
+        // Value goes in scratch1 — scratch0 is the CopyCell temporary.
+        if (!eval_into(value, scratch1)) {
+            return false;
+        }
+        if (is_byte_literal(index.kind)) {
+            if (index.uint8_value >= binding->length) {
+                diagnostics.emit(DiagnosticSeverity::Error, {},
+                                 "array index out of bounds");
+                return false;
+            }
+            copy_cell(scratch1, binding->cell + index.uint8_value);
+            return true;
+        }
+        if (binding->length > 256) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "variable index requires array length <= 256");
+            return false;
+        }
+        // Value in scratch1; index in zero_probe; match uses index_flag.
+        copy_cell(scratch1, scratch0);  // scratch0 only as value hold? No — CopyCell temp.
+        // Re-eval value into a cell CopyCell won't use as temp: use break-safe zero_probe after
+        // moving value aside via cond_cell (idle between statements).
+        copy_cell(scratch1, cond_cell);
+        if (!eval_into(index, zero_probe)) {
+            return false;
+        }
+        for (std::size_t offset = 0; offset < binding->length; ++offset) {
+            copy_cell(zero_probe, scratch2);
+            set_immediate(scratch3, static_cast<std::uint8_t>(offset));
+            subtract_into(scratch3, scratch2);
+            is_zero_into(scratch2, index_flag);
+            go_to(index_flag);
+            loop_open();
+            copy_cell(cond_cell, binding->cell + offset);
+            go_to(index_flag);
+            clear();
+            loop_close();
         }
         return true;
     }
@@ -381,23 +466,55 @@ struct Lowering {
         for (std::size_t i = 0; i < callee.parameters.size(); ++i) {
             const Parameter& parameter = callee.parameters[i];
             const Expression& argument = expression.elements[i];
-            if (parameter.type != TypeName::Uint8 &&
-                parameter.type != TypeName::Bool) {
-                diagnostics.emit(DiagnosticSeverity::Error, {},
-                                 "unsupported parameter type");
-                inlining.erase(callee.name);
-                locals = std::move(saved_locals);
-                frame_ptr = saved_frame;
-                return false;
-            }
-            const std::size_t cell = frame_ptr++;
-            locals[parameter.name] =
-                LocalBinding{cell, parameter.is_mutable, parameter.type};
-            if (!eval_into(argument, cell)) {
-                inlining.erase(callee.name);
-                locals = std::move(saved_locals);
-                frame_ptr = saved_frame;
-                return false;
+            if (parameter.array_length > 0) {
+                if (argument.kind != ExpressionKind::Variable) {
+                    diagnostics.emit(DiagnosticSeverity::Error, {},
+                                     "array argument must be an array name");
+                    inlining.erase(callee.name);
+                    locals = std::move(saved_locals);
+                    frame_ptr = saved_frame;
+                    return false;
+                }
+                const auto binding = lookup_binding(argument.name);
+                if (!binding || !binding->is_array ||
+                    binding->length != parameter.array_length) {
+                    diagnostics.emit(DiagnosticSeverity::Error, {},
+                                     "array argument length mismatch");
+                    inlining.erase(callee.name);
+                    locals = std::move(saved_locals);
+                    frame_ptr = saved_frame;
+                    return false;
+                }
+                if (parameter.is_mutable && !binding->is_mutable) {
+                    diagnostics.emit(DiagnosticSeverity::Error, {},
+                                     "cannot pass immutable array as mut");
+                    inlining.erase(callee.name);
+                    locals = std::move(saved_locals);
+                    frame_ptr = saved_frame;
+                    return false;
+                }
+                locals[parameter.name] = LocalBinding{
+                    binding->cell, binding->length, parameter.is_mutable, true,
+                    TypeName::Uint8};
+            } else {
+                if (parameter.type != TypeName::Uint8 &&
+                    parameter.type != TypeName::Bool) {
+                    diagnostics.emit(DiagnosticSeverity::Error, {},
+                                     "unsupported parameter type");
+                    inlining.erase(callee.name);
+                    locals = std::move(saved_locals);
+                    frame_ptr = saved_frame;
+                    return false;
+                }
+                const std::size_t cell = frame_ptr++;
+                locals[parameter.name] = LocalBinding{
+                    cell, 1, parameter.is_mutable, false, parameter.type};
+                if (!eval_into(argument, cell)) {
+                    inlining.erase(callee.name);
+                    locals = std::move(saved_locals);
+                    frame_ptr = saved_frame;
+                    return false;
+                }
             }
         }
 
@@ -411,10 +528,19 @@ struct Lowering {
                                          "variable already declared");
                         return false;
                     }
-                    locals.emplace(statement.name,
-                                   LocalBinding{frame_ptr, statement.is_mutable,
-                                                statement.type});
-                    ++frame_ptr;
+                    const std::size_t length =
+                        statement.array_length == 0 ? 1 : statement.array_length;
+                    const bool is_array = statement.array_length > 0;
+                    if (is_array && statement.type != TypeName::Uint8) {
+                        diagnostics.emit(DiagnosticSeverity::Error, {},
+                                         "only uint8 arrays are supported");
+                        return false;
+                    }
+                    locals.emplace(
+                        statement.name,
+                        LocalBinding{frame_ptr, length, statement.is_mutable,
+                                     is_array, statement.type});
+                    frame_ptr += length;
                 }
                 if (statement.kind == StatementKind::If) {
                     if (!plan_locals(statement.then_body) ||
@@ -453,39 +579,62 @@ struct Lowering {
         return ok;
     }
 
-    [[nodiscard]] bool lower_assignment(const std::string& name,
-                                        const Expression& expression) {
-        const auto it = locals.find(name);
-        if (it == locals.end()) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "unknown variable");
+    [[nodiscard]] bool lower_assignment(const Statement& statement) {
+        if (statement.is_indexed) {
+            return store_index(statement.name, statement.index,
+                               statement.expression);
+        }
+        const auto binding = lookup_binding(statement.name);
+        if (!binding) {
             return false;
         }
-        if (!it->second.is_mutable) {
+        if (binding->is_array) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "cannot assign to whole array");
+            return false;
+        }
+        if (!binding->is_mutable) {
             diagnostics.emit(DiagnosticSeverity::Error, {},
                              "cannot assign to immutable variable");
             return false;
         }
-        return eval_into(expression, it->second.cell);
+        return eval_into(statement.expression, binding->cell);
     }
 
     [[nodiscard]] bool lower_declaration(const Statement& statement) {
+        const auto binding = lookup_binding(statement.name);
+        if (!binding) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "internal: undeclared local");
+            return false;
+        }
+        if (binding->is_array) {
+            if (statement.expression.kind != ExpressionKind::ArrayLiteral) {
+                diagnostics.emit(DiagnosticSeverity::Error, {},
+                                 "array declaration requires an array literal");
+                return false;
+            }
+            if (statement.expression.elements.size() != binding->length) {
+                diagnostics.emit(DiagnosticSeverity::Error, {},
+                                 "array literal length mismatch");
+                return false;
+            }
+            for (std::size_t i = 0; i < binding->length; ++i) {
+                if (!eval_into(statement.expression.elements[i],
+                               binding->cell + i)) {
+                    return false;
+                }
+            }
+            return true;
+        }
         if (statement.type != TypeName::Uint8 &&
             statement.type != TypeName::Bool) {
             diagnostics.emit(DiagnosticSeverity::Error, {},
                              "only uint8 and bool locals are supported");
             return false;
         }
-        const auto it = locals.find(statement.name);
-        if (it == locals.end()) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "internal: undeclared local");
-            return false;
-        }
-        return eval_into(statement.expression, it->second.cell);
+        return eval_into(statement.expression, binding->cell);
     }
-
-    [[nodiscard]] bool lower_statements(const std::vector<Statement>& statements);
 
     [[nodiscard]] bool lower_while(
         const Expression& condition, const std::vector<Statement>& body,
@@ -529,16 +678,6 @@ struct Lowering {
         return true;
     }
 
-    [[nodiscard]] bool lower_break() {
-        if (loop_depth == 0) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "break outside of loop");
-            return false;
-        }
-        set_immediate(break_flag, 1);
-        return true;
-    }
-
     [[nodiscard]] bool lower_if(const Statement& statement) {
         if (!eval_into(statement.condition, cond_cell)) {
             return false;
@@ -570,8 +709,16 @@ struct Lowering {
             return false;
         }
         std::function<bool()> step = [&] {
-            return lower_assignment(statement.step_name,
-                                    statement.step_expression);
+            const auto binding = lookup_binding(statement.step_name);
+            if (!binding) {
+                return false;
+            }
+            if (binding->is_array || !binding->is_mutable) {
+                diagnostics.emit(DiagnosticSeverity::Error, {},
+                                 "cannot assign to immutable variable");
+                return false;
+            }
+            return eval_into(statement.step_expression, binding->cell);
         };
         return lower_while(statement.condition, statement.then_body, &step);
     }
@@ -585,50 +732,76 @@ struct Lowering {
     }
 
     [[nodiscard]] bool lower_read(const Statement& statement) {
-        const auto it = locals.find(statement.name);
-        if (it == locals.end()) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "unknown variable");
+        const auto binding = lookup_binding(statement.name);
+        if (!binding) {
             return false;
         }
-        if (!it->second.is_mutable) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "cannot read into immutable variable");
-            return false;
-        }
-        if (it->second.type != TypeName::Uint8) {
+        if (binding->is_array) {
             diagnostics.emit(DiagnosticSeverity::Error, {},
                              "read requires a mut uint8 variable");
             return false;
         }
-        emit(IrInstruction{IrInstructionKind::InputCell, 0, it->second.cell, 0});
+        if (!binding->is_mutable) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "cannot read into immutable variable");
+            return false;
+        }
+        if (binding->type != TypeName::Uint8) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "read requires a mut uint8 variable");
+            return false;
+        }
+        emit(IrInstruction{IrInstructionKind::InputCell, 0, binding->cell, 0});
         return true;
     }
 
-    [[nodiscard]] bool lower_statement(const Statement& statement) {
-        switch (statement.kind) {
-            case StatementKind::Declaration:
-                return lower_declaration(statement);
-            case StatementKind::Assignment:
-                return lower_assignment(statement.name, statement.expression);
-            case StatementKind::If:
-                return lower_if(statement);
-            case StatementKind::While:
-                return lower_while(statement.condition, statement.then_body);
-            case StatementKind::For:
-                return lower_for(statement);
-            case StatementKind::Print:
-                return lower_print(statement);
-            case StatementKind::Read:
-                return lower_read(statement);
-            case StatementKind::Break:
-                return lower_break();
-            case StatementKind::ExpressionStatement:
-                return eval_call(statement.expression, scratch0, true);
+    [[nodiscard]] bool lower_break() {
+        if (loop_depth == 0) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "break outside of loop");
+            return false;
         }
-        return false;
+        set_immediate(break_flag, 1);
+        return true;
     }
 };
+
+bool Lowering::expression_ok(const Expression& expression) {
+    switch (expression.kind) {
+        case ExpressionKind::Uint8Literal:
+        case ExpressionKind::CharLiteral:
+        case ExpressionKind::BoolLiteral:
+        case ExpressionKind::Variable:
+        case ExpressionKind::Index:
+        case ExpressionKind::Call:
+            return true;
+        case ExpressionKind::ArrayLiteral:
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "array literal not allowed here");
+            return false;
+        case ExpressionKind::Negate:
+            return expression.right && expression_ok(*expression.right);
+        case ExpressionKind::Add:
+        case ExpressionKind::Sub:
+            if (!expression.left || !expression.right) {
+                return false;
+            }
+            return expression_ok(*expression.left) &&
+                   expression_ok(*expression.right);
+        case ExpressionKind::Equal:
+        case ExpressionKind::NotEqual:
+        case ExpressionKind::Less:
+        case ExpressionKind::LessEqual:
+        case ExpressionKind::Greater:
+        case ExpressionKind::GreaterEqual:
+            if (!expression.left || !expression.right) {
+                return false;
+            }
+            return expression_ok(*expression.left) &&
+                   expression_ok(*expression.right);
+    }
+    return false;
+}
 
 bool Lowering::eval_into(const Expression& expression, std::size_t dest_cell) {
     if (!expression_ok(expression)) {
@@ -643,21 +816,24 @@ bool Lowering::eval_into(const Expression& expression, std::size_t dest_cell) {
             set_immediate(dest_cell, expression.bool_value ? 1 : 0);
             return true;
         case ExpressionKind::Variable: {
-            const auto cell = lookup(expression.name);
-            if (!cell) {
+            const auto binding = lookup_binding(expression.name);
+            if (!binding) {
                 return false;
             }
-            copy_cell(*cell, dest_cell);
+            if (binding->is_array) {
+                diagnostics.emit(DiagnosticSeverity::Error, {},
+                                 "array value requires an index");
+                return false;
+            }
+            copy_cell(binding->cell, dest_cell);
             return true;
         }
+        case ExpressionKind::Index:
+            return eval_index(expression, dest_cell);
         case ExpressionKind::Call:
             return eval_call(expression, dest_cell, false);
-        case ExpressionKind::Add:
-            return eval_add_or_sub(expression, dest_cell, false);
-        case ExpressionKind::Sub:
-            return eval_add_or_sub(expression, dest_cell, true);
         case ExpressionKind::Negate: {
-            if (!expression.right || !eval_into(*expression.right, dest_cell)) {
+            if (!eval_into(*expression.right, dest_cell)) {
                 return false;
             }
             // dest = 0 - dest (uint8 wrap). Keep operand in scratch2 first —
@@ -668,6 +844,10 @@ bool Lowering::eval_into(const Expression& expression, std::size_t dest_cell) {
             copy_cell(scratch1, dest_cell);
             return true;
         }
+        case ExpressionKind::Add:
+            return eval_add_or_sub(expression, dest_cell, false);
+        case ExpressionKind::Sub:
+            return eval_add_or_sub(expression, dest_cell, true);
         case ExpressionKind::Equal:
         case ExpressionKind::NotEqual:
         case ExpressionKind::Less:
@@ -675,6 +855,8 @@ bool Lowering::eval_into(const Expression& expression, std::size_t dest_cell) {
         case ExpressionKind::Greater:
         case ExpressionKind::GreaterEqual:
             return eval_compare(expression, dest_cell);
+        case ExpressionKind::ArrayLiteral:
+            return false;
     }
     return false;
 }
@@ -688,23 +870,55 @@ bool Lowering::lower_statements(const std::vector<Statement>& statements) {
     return true;
 }
 
+bool Lowering::lower_statement(const Statement& statement) {
+    switch (statement.kind) {
+        case StatementKind::Declaration:
+            return lower_declaration(statement);
+        case StatementKind::Assignment:
+            return lower_assignment(statement);
+        case StatementKind::If:
+            return lower_if(statement);
+        case StatementKind::While:
+            return lower_while(statement.condition, statement.then_body);
+        case StatementKind::For:
+            return lower_for(statement);
+        case StatementKind::Print:
+            return lower_print(statement);
+        case StatementKind::Read:
+            return lower_read(statement);
+        case StatementKind::Break:
+            return lower_break();
+        case StatementKind::ExpressionStatement:
+            return eval_call(statement.expression, scratch0, true);
+    }
+    return false;
+}
+
 void collect_main_locals(const std::vector<Statement>& statements,
                          std::unordered_map<std::string, LocalBinding>& planned,
-                         Diagnostics& diagnostics, bool& ok) {
+                         std::size_t& next_cell, Diagnostics& diagnostics,
+                         bool& ok) {
     for (const Statement& statement : statements) {
         if (statement.kind == StatementKind::Declaration ||
             statement.kind == StatementKind::For) {
+            if (statement.kind == StatementKind::For &&
+                (statement.type != TypeName::Uint8 ||
+                 statement.array_length != 0)) {
+                diagnostics.emit(DiagnosticSeverity::Error, {},
+                                 "for init must be uint8");
+                ok = false;
+                return;
+            }
+            if (statement.array_length > 0 && statement.type != TypeName::Uint8) {
+                diagnostics.emit(DiagnosticSeverity::Error, {},
+                                 "only uint8 arrays are supported");
+                ok = false;
+                return;
+            }
             if (statement.type != TypeName::Uint8 &&
                 statement.type != TypeName::Bool) {
                 diagnostics.emit(DiagnosticSeverity::Error, {},
                                  "only uint8 and bool locals are supported");
-                ok = false;
-                return;
-            }
-            if (statement.kind == StatementKind::For &&
-                statement.type != TypeName::Uint8) {
-                diagnostics.emit(DiagnosticSeverity::Error, {},
-                                 "for init must be uint8");
                 ok = false;
                 return;
             }
@@ -714,23 +928,29 @@ void collect_main_locals(const std::vector<Statement>& statements,
                 ok = false;
                 return;
             }
-            planned.emplace(
-                statement.name,
-                LocalBinding{planned.size(), statement.is_mutable,
-                             statement.type});
+            const std::size_t length =
+                statement.array_length == 0 ? 1 : statement.array_length;
+            planned.emplace(statement.name,
+                            LocalBinding{next_cell, length, statement.is_mutable,
+                                         statement.array_length > 0,
+                                         statement.type});
+            next_cell += length;
         }
         if (statement.kind == StatementKind::If) {
-            collect_main_locals(statement.then_body, planned, diagnostics, ok);
+            collect_main_locals(statement.then_body, planned, next_cell,
+                                diagnostics, ok);
             if (!ok) {
                 return;
             }
-            collect_main_locals(statement.else_body, planned, diagnostics, ok);
+            collect_main_locals(statement.else_body, planned, next_cell,
+                                diagnostics, ok);
             if (!ok) {
                 return;
             }
         } else if (statement.kind == StatementKind::While ||
                    statement.kind == StatementKind::For) {
-            collect_main_locals(statement.then_body, planned, diagnostics, ok);
+            collect_main_locals(statement.then_body, planned, next_cell,
+                                diagnostics, ok);
             if (!ok) {
                 return;
             }
@@ -750,11 +970,13 @@ void collect_main_locals(const std::vector<Statement>& statements,
         return 0;
     }
     stack.insert(function.name);
-    // Frame pool needs callee params/locals only; main locals live elsewhere.
+    // Frame pool needs callee params/locals only; caller's locals live elsewhere.
     std::size_t self =
-        function.parameters.size() + count_local_cells(function);
+        count_scalar_params(function) + count_local_cells(function);
     std::size_t child_max = 0;
-    if (function.name == "main") {
+    const bool is_entry = function.name == "main";
+    if (is_entry) {
+        // main locals are already reserved before the frame pool.
         self = 0;
     }
 
@@ -780,15 +1002,24 @@ void collect_main_locals(const std::vector<Statement>& statements,
         if (expression.right) {
             walk_expr(*expression.right);
         }
+        for (const Expression& element : expression.elements) {
+            if (expression.kind != ExpressionKind::Call) {
+                walk_expr(element);
+            }
+        }
     };
 
     walk_stmts = [&](const std::vector<Statement>& statements) {
         for (const Statement& statement : statements) {
             walk_expr(statement.expression);
+            walk_expr(statement.index);
             walk_expr(statement.condition);
             walk_expr(statement.step_expression);
             walk_stmts(statement.then_body);
             walk_stmts(statement.else_body);
+            if (statement.kind == StatementKind::ExpressionStatement) {
+                walk_expr(statement.expression);
+            }
         }
     };
 
@@ -838,8 +1069,9 @@ std::optional<IrModule> lower_to_ir(const Program& program,
     }
 
     std::unordered_map<std::string, LocalBinding> planned;
+    std::size_t next_cell = 0;
     bool ok = true;
-    collect_main_locals(main->statements, planned, diagnostics, ok);
+    collect_main_locals(main->statements, planned, next_cell, diagnostics, ok);
     if (!ok) {
         return std::nullopt;
     }
@@ -851,7 +1083,7 @@ std::optional<IrModule> lower_to_ir(const Program& program,
         return std::nullopt;
     }
 
-    const std::size_t frame_base = planned.size();
+    const std::size_t frame_base = next_cell;
     const std::size_t scratch_base = frame_base + frame_pool;
 
     Lowering lowering{diagnostics, program, std::move(functions), {}, {}, {}};
@@ -867,6 +1099,7 @@ std::optional<IrModule> lower_to_ir(const Program& program,
     lowering.else_flag = scratch_base + 5;
     lowering.zero_probe = scratch_base + 6;
     lowering.break_flag = scratch_base + 7;
+    lowering.index_flag = scratch_base + 8;
 
     if (!lowering.lower_statements(main->statements)) {
         return std::nullopt;

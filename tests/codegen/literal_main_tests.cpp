@@ -213,6 +213,14 @@ TEST_CASE("codegen rejects read into immutable", "[codegen]") {
 end)"));
 }
 
+TEST_CASE("codegen array index load and store", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8[3] a = [10, 20, 30];
+    a[1] = 7;
+    a[0] + a[1]
+end)") == 17);
+}
+
 TEST_CASE("codegen subtraction and unary negate", "[codegen]") {
     CHECK(run_main_literal(R"(fun main() -> uint8
     mut uint8 x = 10 - 3;
@@ -263,6 +271,17 @@ fun main() -> uint8
 end)") == 42);
 }
 
+TEST_CASE("codegen mut array parameter is shared", "[codegen]") {
+    CHECK(run_main_literal(R"(fun bump(mut uint8[2] xs) -> void
+    xs[0] = xs[0] + 5;
+end
+fun main() -> uint8
+    mut uint8[2] a = [1, 2];
+    bump(a);
+    a[0]
+end)") == 6);
+}
+
 TEST_CASE("codegen void call statement", "[codegen]") {
     const auto result = run_program(R"(fun beep() -> void
     print 'x';
@@ -288,27 +307,39 @@ TEST_CASE("codegen runs examples/minimal.bfl showcase", "[codegen]") {
     const std::string source = R"(fun add1(uint8 x) -> uint8
     x + 1
 end
+
+fun bump(mut uint8[3] xs) -> void
+    xs[0] = xs[0] + 1;
+end
+
 fun main() -> uint8
-    mut uint8 n = 0;
-    uint8 base = 1;
-    while n < 10
-        n = n + base;
-        print n + '0';
-        print '\n';
-        if n == 3
+    mut uint8[3] digits = [1, 2, 3];
+    mut uint8 i = 0;
+    mut uint8 acc = 0;
+    mut uint8 ch = 0;
+    read ch;
+    bump(digits);
+    for mut uint8 k = 0; k < 3; k = k + 1
+        acc = acc + digits[k];
+        if k == 1
             break;
         end
     end
-    if n == 3
-        n = add1(n);
-        n = n + 9;
-        n = n - 0;
-    else
-        n = 0;
+    acc = acc - 1;
+    acc = add1(acc);
+    print acc + '0';
+    print '\n';
+    while i < 1
+        i = i + 1;
     end
-    n
+    if acc == 4
+        acc = acc + ch;
+    else
+        acc = 0;
+    end
+    acc
 end)";
-    const auto result = run_program(source);
-    CHECK(result.cell0 == 13);
-    CHECK(result.stdout_text == "1\n2\n3\n");
+    const auto result = run_program(source, "");
+    CHECK(result.cell0 == 4);
+    CHECK(result.stdout_text == "4\n");
 }
