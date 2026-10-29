@@ -91,9 +91,31 @@ bool Parser::starts_assignment() const {
     return check(TokenKind::Ident) && peek_next().kind == TokenKind::Equal;
 }
 
+bool Parser::starts_call_statement() const {
+    // Call statement only when `name(...);` — not a trailing call expression.
+    if (!check(TokenKind::Ident) || peek_next().kind != TokenKind::LParen) {
+        return false;
+    }
+    std::size_t i = index_ + 2;
+    int depth = 1;
+    while (i < tokens_.size() && depth > 0) {
+        if (tokens_[i].kind == TokenKind::LParen) {
+            ++depth;
+        } else if (tokens_[i].kind == TokenKind::RParen) {
+            --depth;
+        } else if (tokens_[i].kind == TokenKind::EndOfFile) {
+            return false;
+        }
+        ++i;
+    }
+    return i < tokens_.size() && tokens_[i].kind == TokenKind::Semi;
+}
+
 bool Parser::starts_statement() const {
-    return starts_declaration() || starts_assignment() ||
-           check_any({TokenKind::KwIf, TokenKind::KwWhile, TokenKind::KwFor,
+    if (starts_declaration() || starts_assignment() || starts_call_statement()) {
+        return true;
+    }
+    return check_any({TokenKind::KwIf, TokenKind::KwWhile, TokenKind::KwFor,
                       TokenKind::KwPrint, TokenKind::KwRead});
 }
 
@@ -171,8 +193,28 @@ std::optional<Expression> Parser::parse_primary() {
     }
     if (check(TokenKind::Ident)) {
         Expression expression;
-        expression.kind = ExpressionKind::Variable;
         expression.name = std::string{advance().text};
+        if (match(TokenKind::LParen)) {
+            expression.kind = ExpressionKind::Call;
+            if (!check(TokenKind::RParen)) {
+                while (true) {
+                    auto arg = parse_expression();
+                    if (!arg) {
+                        return std::nullopt;
+                    }
+                    expression.elements.push_back(std::move(*arg));
+                    if (match(TokenKind::Comma)) {
+                        continue;
+                    }
+                    break;
+                }
+            }
+            if (!expect(TokenKind::RParen, "expected ')' after call arguments")) {
+                return std::nullopt;
+            }
+            return expression;
+        }
+        expression.kind = ExpressionKind::Variable;
         return expression;
     }
     error_at(peek(), "expected expression");
@@ -452,11 +494,40 @@ std::optional<Statement> Parser::parse_statement() {
     if (starts_declaration()) {
         return parse_declaration();
     }
+    if (starts_call_statement()) {
+        auto call = parse_primary();
+        if (!call || call->kind != ExpressionKind::Call) {
+            return std::nullopt;
+        }
+        if (!expect(TokenKind::Semi, "expected ';' after call")) {
+            return std::nullopt;
+        }
+        Statement statement;
+        statement.kind = StatementKind::ExpressionStatement;
+        statement.expression = std::move(*call);
+        return statement;
+    }
     if (starts_assignment()) {
         return parse_assignment(true);
     }
     error_at(peek(), "expected statement");
     return std::nullopt;
+}
+
+std::optional<Parameter> Parser::parse_parameter() {
+    Parameter parameter;
+    parameter.is_mutable = match(TokenKind::KwMut);
+    const auto type = parse_type();
+    if (!type) {
+        return std::nullopt;
+    }
+    parameter.type = *type;
+    if (!check(TokenKind::Ident)) {
+        error_at(peek(), "expected parameter name");
+        return std::nullopt;
+    }
+    parameter.name = std::string{advance().text};
+    return parameter;
 }
 
 std::optional<FunctionDefinition> Parser::parse_function() {
@@ -472,6 +543,19 @@ std::optional<FunctionDefinition> Parser::parse_function() {
 
     if (!expect(TokenKind::LParen, "expected '('")) {
         return std::nullopt;
+    }
+    if (!check(TokenKind::RParen)) {
+        while (true) {
+            auto parameter = parse_parameter();
+            if (!parameter) {
+                return std::nullopt;
+            }
+            function.parameters.push_back(std::move(*parameter));
+            if (match(TokenKind::Comma)) {
+                continue;
+            }
+            break;
+        }
     }
     if (!expect(TokenKind::RParen, "expected ')'")) {
         return std::nullopt;
@@ -494,11 +578,16 @@ std::optional<FunctionDefinition> Parser::parse_function() {
         function.statements.push_back(std::move(*statement));
     }
 
-    auto result = parse_expression();
-    if (!result) {
-        return std::nullopt;
+    if (function.return_type == TypeName::Void) {
+        function.result.kind = ExpressionKind::Uint8Literal;
+        function.result.uint8_value = 0;
+    } else {
+        auto result = parse_expression();
+        if (!result) {
+            return std::nullopt;
+        }
+        function.result = std::move(*result);
     }
-    function.result = std::move(*result);
 
     if (!expect(TokenKind::KwEnd, "expected 'end'")) {
         return std::nullopt;
@@ -509,14 +598,20 @@ std::optional<FunctionDefinition> Parser::parse_function() {
 
 std::optional<Program> Parser::parse() {
     Program program;
-    auto function = parse_function();
-    if (!function) {
+    while (check(TokenKind::KwFun)) {
+        auto function = parse_function();
+        if (!function) {
+            return std::nullopt;
+        }
+        program.functions.push_back(std::move(*function));
+    }
+
+    if (program.functions.empty()) {
+        error_at(peek(), "expected 'fun'");
         return std::nullopt;
     }
-    program.functions.push_back(std::move(*function));
-
     if (!check(TokenKind::EndOfFile)) {
-        error_at(peek(), "expected end of file after function");
+        error_at(peek(), "expected end of file after functions");
         return std::nullopt;
     }
     if (diagnostics_.has_errors()) {

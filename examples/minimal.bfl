@@ -1,5 +1,9 @@
 // Living showcase: every feature the compiler currently accepts.
-// Prints ASCII digits and newlines via character literals.
+// Helper functions are inlined; prints ASCII digits via character literals.
+fun add1(uint8 x) -> uint8
+    x + 1
+end
+
 fun main() -> uint8
     mut uint8 n = 0;
     uint8 base = 1;
@@ -14,7 +18,8 @@ fun main() -> uint8
         end
     end
     if n == 3
-        n = n + 10;
+        n = add1(n);
+        n = n + 9;
     else
         n = 0;
     end

@@ -213,8 +213,41 @@ TEST_CASE("codegen rejects read into immutable", "[codegen]") {
 end)"));
 }
 
+TEST_CASE("codegen inlines helper function call", "[codegen]") {
+    CHECK(run_main_literal(R"(fun add1(uint8 x) -> uint8
+    x + 1
+end
+fun main() -> uint8
+    add1(41)
+end)") == 42);
+}
+
+TEST_CASE("codegen void call statement", "[codegen]") {
+    const auto result = run_program(R"(fun beep() -> void
+    print 'x';
+end
+fun main() -> uint8
+    beep();
+    7
+end)");
+    CHECK(result.cell0 == 7);
+    CHECK(result.stdout_text == "x");
+}
+
+TEST_CASE("codegen rejects recursion", "[codegen]") {
+    CHECK(compile_fails(R"(fun boom(uint8 x) -> uint8
+    boom(x)
+end
+fun main() -> uint8
+    boom(1)
+end)"));
+}
+
 TEST_CASE("codegen runs examples/minimal.bfl showcase", "[codegen]") {
-    const std::string source = R"(fun main() -> uint8
+    const std::string source = R"(fun add1(uint8 x) -> uint8
+    x + 1
+end
+fun main() -> uint8
     mut uint8 n = 0;
     uint8 base = 1;
     mut bool ok = true;
@@ -228,7 +261,8 @@ TEST_CASE("codegen runs examples/minimal.bfl showcase", "[codegen]") {
         end
     end
     if n == 3
-        n = n + 10;
+        n = add1(n);
+        n = n + 9;
     else
         n = 0;
     end

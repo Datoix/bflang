@@ -104,7 +104,7 @@ TEST_CASE("lexer rejects multi-character literal body", "[frontend][lexer]") {
 
 TEST_CASE("lexer tokenizes control flow and comparisons", "[frontend][lexer]") {
     const auto tokens =
-        lex("if while for else == != < <= > >= true false print read");
+        lex("if while for else == != < <= > >= true false print read ,");
     CHECK(tokens[0].kind == bflang::TokenKind::KwIf);
     CHECK(tokens[1].kind == bflang::TokenKind::KwWhile);
     CHECK(tokens[2].kind == bflang::TokenKind::KwFor);
@@ -119,4 +119,5 @@ TEST_CASE("lexer tokenizes control flow and comparisons", "[frontend][lexer]") {
     CHECK(tokens[11].kind == bflang::TokenKind::KwFalse);
     CHECK(tokens[12].kind == bflang::TokenKind::KwPrint);
     CHECK(tokens[13].kind == bflang::TokenKind::KwRead);
+    CHECK(tokens[14].kind == bflang::TokenKind::Comma);
 }

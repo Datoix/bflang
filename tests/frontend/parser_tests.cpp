@@ -80,7 +80,7 @@ TEST_CASE("parser rejects uint8 literal above 255", "[frontend][parser]") {
 }
 
 TEST_CASE("parser accepts void return type in header", "[frontend][parser]") {
-    const auto ast = parse_ok("fun main() -> void\n0\nend");
+    const auto ast = parse_ok("fun main() -> void\nend");
     CHECK(ast->functions[0].return_type == bflang::TypeName::Void);
 }
 
@@ -105,19 +105,33 @@ TEST_CASE("parser rejects missing fun keyword", "[frontend][parser]") {
     CHECK(parse_fails("main() -> uint8\n1\nend"));
 }
 
-TEST_CASE("parser rejects trailing tokens after function", "[frontend][parser]") {
-    CHECK(parse_fails(
-        "fun main() -> uint8\n1\nend\nfun other() -> uint8\n2\nend"));
+TEST_CASE("parser rejects trailing tokens after functions", "[frontend][parser]") {
+    CHECK(parse_fails("fun main() -> uint8\n1\nend\n42"));
+}
+
+TEST_CASE("parser accepts multiple functions", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun add1(uint8 x) -> uint8
+    x + 1
+end
+fun main() -> uint8
+    add1(41)
+end)");
+    REQUIRE(ast->functions.size() == 2);
+    CHECK(ast->functions[0].name == "add1");
+    CHECK(ast->functions[0].parameters.size() == 1);
+    CHECK(ast->functions[1].name == "main");
+    CHECK(ast->functions[1].result.kind == bflang::ExpressionKind::Call);
 }
 
 TEST_CASE("parser accepts examples/minimal.bfl from disk", "[frontend][parser]") {
     const std::string source =
         read_file(std::string{BFLANG_SOURCE_DIR} + "/examples/minimal.bfl");
     const auto ast = parse_ok(source);
-    REQUIRE(ast->functions.size() == 1);
-    CHECK(ast->functions[0].name == "main");
-    CHECK(ast->functions[0].result.kind == bflang::ExpressionKind::Variable);
-    CHECK(ast->functions[0].result.name == "n");
+    REQUIRE(ast->functions.size() == 2);
+    CHECK(ast->functions[0].name == "add1");
+    CHECK(ast->functions.back().name == "main");
+    CHECK(ast->functions.back().result.kind == bflang::ExpressionKind::Variable);
+    CHECK(ast->functions.back().result.name == "n");
 }
 
 TEST_CASE("parser accepts mut decl assign and add", "[frontend][parser]") {
