@@ -27,6 +27,8 @@ enum class TokenKind {
     KwFor,
     KwTrue,
     KwFalse,
+    KwPrint,
+    KwRead,
 
     LParen,
     RParen,

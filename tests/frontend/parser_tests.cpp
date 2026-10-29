@@ -175,6 +175,18 @@ TEST_CASE("parser rejects if without end", "[frontend][parser]") {
 end)"));
 }
 
+TEST_CASE("parser accepts print and read", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut uint8 x = 0;
+    read x;
+    print x + 48;
+    x
+end)");
+    REQUIRE(ast->functions[0].statements.size() == 3);
+    CHECK(ast->functions[0].statements[1].kind == bflang::StatementKind::Read);
+    CHECK(ast->functions[0].statements[2].kind == bflang::StatementKind::Print);
+}
+
 TEST_CASE("parser accepts bool local and relational condition",
           "[frontend][parser]") {
     const auto ast = parse_ok(R"(fun main() -> uint8

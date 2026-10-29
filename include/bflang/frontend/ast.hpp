@@ -45,6 +45,8 @@ enum class StatementKind {
     If,
     While,
     For,
+    Print,
+    Read,
 };
 
 /// Declaration, assignment, or control-flow statement.

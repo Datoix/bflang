@@ -108,6 +108,14 @@ std::string generate_brainfuck(const IrModule& module) {
             case IrInstructionKind::LoopClose:
                 emitter.out += ']';
                 break;
+            case IrInstructionKind::OutputCell:
+                emitter.go_to(instruction.source_cell);
+                emitter.out += '.';
+                break;
+            case IrInstructionKind::InputCell:
+                emitter.go_to(instruction.destination_cell);
+                emitter.out += ',';
+                break;
         }
     }
     emitter.go_to(0);

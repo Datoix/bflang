@@ -13,7 +13,13 @@
 
 namespace {
 
-[[nodiscard]] std::uint8_t run_main_literal(std::string_view source) {
+struct RunResult {
+    std::uint8_t cell0 = 0;
+    std::string stdout_text;
+};
+
+[[nodiscard]] RunResult run_program(std::string_view source,
+                                    std::string_view stdin_text = {}) {
     bflang::Diagnostics diagnostics;
     const auto bf =
         bflang::compile_to_brainfuck(source, "test.bfl", diagnostics);
@@ -21,11 +27,15 @@ namespace {
     REQUIRE_FALSE(diagnostics.has_errors());
 
     bflang::Interpreter interpreter;
-    std::istringstream in;
+    std::istringstream in{std::string{stdin_text}};
     std::ostringstream out;
     REQUIRE(interpreter.run(*bf, in, out));
     REQUIRE(interpreter.tape().pointer() == 0);
-    return interpreter.tape().cell();
+    return RunResult{interpreter.tape().cell(), out.str()};
+}
+
+[[nodiscard]] std::uint8_t run_main_literal(std::string_view source) {
+    return run_program(source).cell0;
 }
 
 [[nodiscard]] bool compile_fails(std::string_view source) {
@@ -164,6 +174,34 @@ TEST_CASE("codegen relational greater and less-equal", "[codegen]") {
 end)") == 11);
 }
 
+TEST_CASE("codegen print writes stdout bytes", "[codegen]") {
+    const auto result = run_program(R"(fun main() -> uint8
+    print 65;
+    print 10;
+    0
+end)");
+    CHECK(result.cell0 == 0);
+    CHECK(result.stdout_text == "A\n");
+}
+
+TEST_CASE("codegen read loads stdin into mut uint8", "[codegen]") {
+    const auto result = run_program(R"(fun main() -> uint8
+    mut uint8 x = 0;
+    read x;
+    x
+end)",
+                                    "Z");
+    CHECK(result.cell0 == static_cast<std::uint8_t>('Z'));
+}
+
+TEST_CASE("codegen rejects read into immutable", "[codegen]") {
+    CHECK(compile_fails(R"(fun main() -> uint8
+    uint8 x = 0;
+    read x;
+    x
+end)"));
+}
+
 TEST_CASE("codegen runs examples/minimal.bfl showcase", "[codegen]") {
     const std::string source = R"(fun main() -> uint8
     mut uint8 n = 0;
@@ -172,6 +210,8 @@ TEST_CASE("codegen runs examples/minimal.bfl showcase", "[codegen]") {
     while ok
         if n < 3
             n = n + base;
+            print n + 48;
+            print 10;
         else
             ok = false;
         end
@@ -183,5 +223,7 @@ TEST_CASE("codegen runs examples/minimal.bfl showcase", "[codegen]") {
     end
     n
 end)";
-    CHECK(run_main_literal(source) == 13);
+    const auto result = run_program(source);
+    CHECK(result.cell0 == 13);
+    CHECK(result.stdout_text == "1\n2\n3\n");
 }

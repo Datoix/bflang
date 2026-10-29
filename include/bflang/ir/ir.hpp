@@ -25,6 +25,8 @@ enum class IrInstructionKind {
     AddCell,        ///< `destination_cell += source_cell` (uses scratch).
     LoopOpen,       ///< `[` — pointer must already be on the loop cell.
     LoopClose,      ///< `]` — pointer must already be on the loop cell.
+    OutputCell,     ///< `.` on `source_cell` (write one byte to stdout).
+    InputCell,      ///< `,` into `destination_cell` (read one byte; EOF → 0).
 };
 
 struct IrInstruction {

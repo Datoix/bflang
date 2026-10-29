@@ -1,4 +1,5 @@
 // Living showcase: every feature the compiler currently accepts.
+// Prints ASCII digits 1,2,3 (n+48) and newlines while counting.
 fun main() -> uint8
     mut uint8 n = 0;
     uint8 base = 1;
@@ -6,6 +7,8 @@ fun main() -> uint8
     while ok
         if n < 3
             n = n + base;
+            print n + 48;
+            print 10;
         else
             ok = false;
         end

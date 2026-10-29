@@ -93,8 +93,8 @@ bool Parser::starts_assignment() const {
 
 bool Parser::starts_statement() const {
     return starts_declaration() || starts_assignment() ||
-           check_any(
-               {TokenKind::KwIf, TokenKind::KwWhile, TokenKind::KwFor});
+           check_any({TokenKind::KwIf, TokenKind::KwWhile, TokenKind::KwFor,
+                      TokenKind::KwPrint, TokenKind::KwRead});
 }
 
 std::optional<Expression> Parser::parse_primary() {
@@ -359,6 +359,36 @@ std::optional<Statement> Parser::parse_for() {
     return statement;
 }
 
+std::optional<Statement> Parser::parse_print() {
+    Statement statement;
+    statement.kind = StatementKind::Print;
+    advance();  // print
+    auto value = parse_expression();
+    if (!value) {
+        return std::nullopt;
+    }
+    statement.expression = std::move(*value);
+    if (!expect(TokenKind::Semi, "expected ';' after print")) {
+        return std::nullopt;
+    }
+    return statement;
+}
+
+std::optional<Statement> Parser::parse_read() {
+    Statement statement;
+    statement.kind = StatementKind::Read;
+    advance();  // read
+    if (!check(TokenKind::Ident)) {
+        error_at(peek(), "expected variable name after read");
+        return std::nullopt;
+    }
+    statement.name = std::string{advance().text};
+    if (!expect(TokenKind::Semi, "expected ';' after read")) {
+        return std::nullopt;
+    }
+    return statement;
+}
+
 std::optional<Statement> Parser::parse_statement() {
     if (check(TokenKind::KwIf)) {
         return parse_if();
@@ -368,6 +398,12 @@ std::optional<Statement> Parser::parse_statement() {
     }
     if (check(TokenKind::KwFor)) {
         return parse_for();
+    }
+    if (check(TokenKind::KwPrint)) {
+        return parse_print();
+    }
+    if (check(TokenKind::KwRead)) {
+        return parse_read();
     }
     if (starts_declaration()) {
         return parse_declaration();

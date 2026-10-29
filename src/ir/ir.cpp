@@ -413,6 +413,36 @@ struct Lowering {
         return lower_while(statement.condition, statement.then_body, &step);
     }
 
+    [[nodiscard]] bool lower_print(const Statement& statement) {
+        // Evaluate into scratch1, then `.` that cell.
+        if (!eval_into(statement.expression, scratch1)) {
+            return false;
+        }
+        emit(IrInstruction{IrInstructionKind::OutputCell, scratch1, 0, 0});
+        return true;
+    }
+
+    [[nodiscard]] bool lower_read(const Statement& statement) {
+        const auto it = locals.find(statement.name);
+        if (it == locals.end()) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "unknown variable");
+            return false;
+        }
+        if (!it->second.is_mutable) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "cannot read into immutable variable");
+            return false;
+        }
+        if (it->second.type != TypeName::Uint8) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "read requires a mut uint8 variable");
+            return false;
+        }
+        emit(IrInstruction{IrInstructionKind::InputCell, 0, it->second.cell, 0});
+        return true;
+    }
+
     [[nodiscard]] bool lower_statement(const Statement& statement) {
         switch (statement.kind) {
             case StatementKind::Declaration:
@@ -425,6 +455,10 @@ struct Lowering {
                 return lower_while(statement.condition, statement.then_body);
             case StatementKind::For:
                 return lower_for(statement);
+            case StatementKind::Print:
+                return lower_print(statement);
+            case StatementKind::Read:
+                return lower_read(statement);
         }
         return false;
     }
