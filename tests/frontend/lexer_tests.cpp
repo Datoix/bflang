@@ -42,7 +42,7 @@ end)";
     CHECK(tokens[3].kind == bflang::TokenKind::RParen);
     CHECK(tokens[4].kind == bflang::TokenKind::Arrow);
     CHECK(tokens[5].kind == bflang::TokenKind::KwUint8);
-    CHECK(tokens[6].kind == bflang::TokenKind::Uint8Lit);
+    CHECK(tokens[6].kind == bflang::TokenKind::Uint8Literal);
     CHECK(tokens[6].text == "42");
     CHECK(tokens[7].kind == bflang::TokenKind::KwEnd);
     CHECK(tokens.back().kind == bflang::TokenKind::EndOfFile);

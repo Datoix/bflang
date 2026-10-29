@@ -1,40 +1,60 @@
 #pragma once
 
 /// @file ast.hpp
-/// Phase-1 AST: one function with a trailing uint8 literal expression.
+/// Abstract syntax tree for parsed bflang source.
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace bflang {
 
-enum class TypeAst {
+enum class TypeName {
     Uint8,
     Void,
     Bool,
 };
 
-enum class ExprKind {
-    Uint8Lit,
+enum class ExpressionKind {
+    Uint8Literal,
+    Variable,
+    Add,
 };
 
-/// Expression node (only literals in Phase 1).
-struct Expr {
-    ExprKind kind = ExprKind::Uint8Lit;
+/// Value-producing node (literal, variable, or `a + b`).
+struct Expression {
+    ExpressionKind kind = ExpressionKind::Uint8Literal;
     std::uint8_t uint8_value = 0;
-};
-
-struct FunctionAst {
     std::string name;
-    TypeAst return_type = TypeAst::Uint8;
-    /// Trailing block expression (function result).
-    Expr body;
+    std::unique_ptr<Expression> left;
+    std::unique_ptr<Expression> right;
 };
 
-/// One translation unit.
-struct Ast {
-    std::vector<FunctionAst> functions;
+enum class StatementKind {
+    Declaration,
+    Assignment,
+};
+
+/// Side-effecting construct ending with `;` (declare or assign).
+struct Statement {
+    StatementKind kind = StatementKind::Declaration;
+    bool is_mutable = false;
+    TypeName type = TypeName::Uint8;
+    std::string name;
+    Expression expression;
+};
+
+struct FunctionDefinition {
+    std::string name;
+    TypeName return_type = TypeName::Uint8;
+    std::vector<Statement> statements;
+    /// Trailing expression: function result (no `;`).
+    Expression result;
+};
+
+struct Program {
+    std::vector<FunctionDefinition> functions;
 };
 
 }  // namespace bflang

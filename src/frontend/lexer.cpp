@@ -86,6 +86,8 @@ Token Lexer::lex_ident_or_keyword(std::size_t begin) {
         kind = TokenKind::KwVoid;
     } else if (text == "bool") {
         kind = TokenKind::KwBool;
+    } else if (text == "mut") {
+        kind = TokenKind::KwMut;
     }
     Token token;
     token.kind = kind;
@@ -105,7 +107,7 @@ Token Lexer::lex_number(std::size_t begin) {
         advance();
     }
     Token token;
-    token.kind = TokenKind::Uint8Lit;
+    token.kind = TokenKind::Uint8Literal;
     token.text = source_.substr(begin, index_ - begin);
     token.location =
         SourceLocation{filename_, line_, column_ - token.text.size()};
@@ -148,6 +150,16 @@ std::vector<Token> Lexer::tokenize() {
         if (ch == ';') {
             advance();
             tokens.push_back(make(TokenKind::Semi, begin));
+            continue;
+        }
+        if (ch == '=') {
+            advance();
+            tokens.push_back(make(TokenKind::Equal, begin));
+            continue;
+        }
+        if (ch == '+') {
+            advance();
+            tokens.push_back(make(TokenKind::Plus, begin));
             continue;
         }
         if (ch == '-' && index_ + 1 < source_.size() &&

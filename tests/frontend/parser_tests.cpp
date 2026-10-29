@@ -1,5 +1,5 @@
 /// @file parser_tests.cpp
-/// Parser coverage for fun main, types, and syntax errors.
+/// Parser coverage for fun main, locals, and syntax errors.
 
 #include "bflang/common/diagnostics.hpp"
 #include "bflang/frontend/ast.hpp"
@@ -16,7 +16,7 @@
 
 namespace {
 
-[[nodiscard]] std::optional<bflang::Ast> parse_ok(std::string_view source) {
+[[nodiscard]] std::optional<bflang::Program> parse_ok(std::string_view source) {
     bflang::Diagnostics diagnostics;
     bflang::Lexer lexer{source, "test.bfl", diagnostics};
     const auto tokens = lexer.tokenize();
@@ -58,17 +58,17 @@ TEST_CASE("parser accepts minimal main returning a literal",
 end)");
 
     REQUIRE(ast->functions.size() == 1);
-    const auto& fn = ast->functions[0];
-    CHECK(fn.name == "main");
-    CHECK(fn.return_type == bflang::TypeAst::Uint8);
-    CHECK(fn.body.kind == bflang::ExprKind::Uint8Lit);
-    CHECK(fn.body.uint8_value == 42);
+    const auto& function = ast->functions[0];
+    CHECK(function.name == "main");
+    CHECK(function.return_type == bflang::TypeName::Uint8);
+    CHECK(function.result.kind == bflang::ExpressionKind::Uint8Literal);
+    CHECK(function.result.uint8_value == 42);
 }
 
 TEST_CASE("parser accepts optional semicolon after end", "[frontend][parser]") {
     const auto ast = parse_ok("fun main() -> uint8\n7\nend;");
     REQUIRE(ast->functions.size() == 1);
-    CHECK(ast->functions[0].body.uint8_value == 7);
+    CHECK(ast->functions[0].result.uint8_value == 7);
 }
 
 TEST_CASE("parser rejects missing end", "[frontend][parser]") {
@@ -81,12 +81,12 @@ TEST_CASE("parser rejects uint8 literal above 255", "[frontend][parser]") {
 
 TEST_CASE("parser accepts void return type in header", "[frontend][parser]") {
     const auto ast = parse_ok("fun main() -> void\n0\nend");
-    CHECK(ast->functions[0].return_type == bflang::TypeAst::Void);
+    CHECK(ast->functions[0].return_type == bflang::TypeName::Void);
 }
 
 TEST_CASE("parser accepts bool return type in header", "[frontend][parser]") {
     const auto ast = parse_ok("fun main() -> bool\n0\nend");
-    CHECK(ast->functions[0].return_type == bflang::TypeAst::Bool);
+    CHECK(ast->functions[0].return_type == bflang::TypeName::Bool);
 }
 
 TEST_CASE("parser rejects missing opening paren", "[frontend][parser]") {
@@ -106,7 +106,8 @@ TEST_CASE("parser rejects missing fun keyword", "[frontend][parser]") {
 }
 
 TEST_CASE("parser rejects trailing tokens after function", "[frontend][parser]") {
-    CHECK(parse_fails("fun main() -> uint8\n1\nend\nfun other() -> uint8\n2\nend"));
+    CHECK(parse_fails(
+        "fun main() -> uint8\n1\nend\nfun other() -> uint8\n2\nend"));
 }
 
 TEST_CASE("parser accepts examples/minimal.bfl from disk", "[frontend][parser]") {
@@ -115,5 +116,30 @@ TEST_CASE("parser accepts examples/minimal.bfl from disk", "[frontend][parser]")
     const auto ast = parse_ok(source);
     REQUIRE(ast->functions.size() == 1);
     CHECK(ast->functions[0].name == "main");
-    CHECK(ast->functions[0].body.uint8_value == 42);
+    CHECK(ast->functions[0].result.uint8_value == 42);
+}
+
+TEST_CASE("parser accepts mut decl assign and add", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut uint8 x = 3;
+    x = x + 1;
+    x
+end)");
+
+    const auto& function = ast->functions[0];
+    REQUIRE(function.statements.size() == 2);
+    CHECK(function.statements[0].kind == bflang::StatementKind::Declaration);
+    CHECK(function.statements[0].is_mutable);
+    CHECK(function.statements[0].name == "x");
+    CHECK(function.statements[1].kind == bflang::StatementKind::Assignment);
+    CHECK(function.result.kind == bflang::ExpressionKind::Variable);
+    CHECK(function.result.name == "x");
+}
+
+TEST_CASE("parser accepts immutable decl", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    uint8 y = 2;
+    y
+end)");
+    CHECK_FALSE(ast->functions[0].statements[0].is_mutable);
 }

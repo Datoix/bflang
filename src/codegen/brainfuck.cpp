@@ -1,21 +1,100 @@
 #include "bflang/codegen/brainfuck.hpp"
 
 namespace bflang {
+namespace {
+
+struct Emitter {
+    const IrModule& module;
+    std::string out;
+    std::size_t pointer = 0;
+
+    void go_to(std::size_t cell) {
+        if (cell > pointer) {
+            out.append(cell - pointer, '>');
+        } else if (cell < pointer) {
+            out.append(pointer - cell, '<');
+        }
+        pointer = cell;
+    }
+
+    void clear() { out += "[-]"; }
+
+    void add_immediate(std::uint8_t value) {
+        out.append(static_cast<std::size_t>(value), '+');
+    }
+
+    /// Non-destructive copy from → to using scratch.
+    void copy_cell(std::size_t from, std::size_t to) {
+        const std::size_t scratch = module.scratch_cell;
+        go_to(to);
+        clear();
+        go_to(scratch);
+        clear();
+        go_to(from);
+        out += "[-";
+        go_to(scratch);
+        out += "+";
+        go_to(to);
+        out += "+";
+        go_to(from);
+        out += "]";
+        go_to(scratch);
+        out += "[-";
+        go_to(from);
+        out += "+";
+        go_to(scratch);
+        out += "]";
+    }
+
+    /// to += from (from unchanged), using scratch.
+    void add_cell(std::size_t from, std::size_t to) {
+        const std::size_t scratch = module.scratch_cell;
+        go_to(scratch);
+        clear();
+        go_to(from);
+        out += "[-";
+        go_to(scratch);
+        out += "+";
+        go_to(from);
+        out += "]";
+        go_to(scratch);
+        out += "[-";
+        go_to(from);
+        out += "+";
+        go_to(to);
+        out += "+";
+        go_to(scratch);
+        out += "]";
+    }
+};
+
+}  // namespace
 
 std::string generate_brainfuck(const IrModule& module) {
-    std::string out;
-    for (const IrOp& op : module.ops) {
-        switch (op.kind) {
-            case IrOpKind::SetCellImm:
-                // Tape starts at cell 0 with value 0; only cell 0 supported now.
-                if (op.cell != 0) {
-                    continue;
-                }
-                out.append(static_cast<std::size_t>(op.value), '+');
+    Emitter emitter{module, {}, 0};
+    for (const IrInstruction& instruction : module.instructions) {
+        switch (instruction.kind) {
+            case IrInstructionKind::GoToCell:
+                emitter.go_to(instruction.source_cell);
+                break;
+            case IrInstructionKind::ClearCell:
+                emitter.clear();
+                break;
+            case IrInstructionKind::AddImmediate:
+                emitter.add_immediate(instruction.immediate);
+                break;
+            case IrInstructionKind::CopyCell:
+                emitter.copy_cell(instruction.source_cell,
+                                 instruction.destination_cell);
+                break;
+            case IrInstructionKind::AddCell:
+                emitter.add_cell(instruction.source_cell,
+                                instruction.destination_cell);
                 break;
         }
     }
-    return out;
+    emitter.go_to(0);
+    return emitter.out;
 }
 
 }  // namespace bflang

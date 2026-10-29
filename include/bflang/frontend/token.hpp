@@ -9,27 +9,27 @@
 
 namespace bflang {
 
-/// Lexeme category. Grow as Phase-1+ grammar expands.
 enum class TokenKind {
     EndOfFile,
 
     Ident,
-    Uint8Lit,
+    Uint8Literal,
 
     KwFun,
     KwEnd,
     KwUint8,
     KwVoid,
     KwBool,
+    KwMut,
 
     LParen,
     RParen,
-    Arrow,  // ->
+    Arrow,
     Semi,
+    Equal,
+    Plus,
 };
 
-/// One lexeme. `text` views the original source; that buffer must outlive the
-/// token.
 struct Token {
     TokenKind kind = TokenKind::EndOfFile;
     std::string_view text{};

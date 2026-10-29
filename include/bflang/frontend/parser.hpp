@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file parser.hpp
-/// Tokens → AST for the Phase-1 minimal grammar.
+/// Tokens → abstract syntax tree.
 
 #include "bflang/common/diagnostics.hpp"
 #include "bflang/frontend/ast.hpp"
@@ -17,19 +17,24 @@ namespace bflang {
 struct Parser {
     Parser(std::span<const Token> tokens, Diagnostics& diagnostics);
 
-    /// @return nullopt if diagnostics recorded an error.
-    [[nodiscard]] std::optional<Ast> parse();
+    [[nodiscard]] std::optional<Program> parse();
 
 private:
     [[nodiscard]] const Token& peek() const;
+    [[nodiscard]] const Token& peek_next() const;
     [[nodiscard]] bool check(TokenKind kind) const;
     const Token& advance();
     bool match(TokenKind kind);
     [[nodiscard]] bool expect(TokenKind kind, std::string_view message);
 
-    [[nodiscard]] std::optional<FunctionAst> parse_function();
-    [[nodiscard]] std::optional<TypeAst> parse_type();
-    [[nodiscard]] std::optional<Expr> parse_expr();
+    [[nodiscard]] std::optional<FunctionDefinition> parse_function();
+    [[nodiscard]] std::optional<TypeName> parse_type();
+    [[nodiscard]] bool starts_declaration() const;
+    [[nodiscard]] bool starts_assignment() const;
+    [[nodiscard]] std::optional<Statement> parse_declaration();
+    [[nodiscard]] std::optional<Statement> parse_assignment();
+    [[nodiscard]] std::optional<Expression> parse_expression();
+    [[nodiscard]] std::optional<Expression> parse_primary();
 
     void error_at(const Token& token, std::string_view message);
 

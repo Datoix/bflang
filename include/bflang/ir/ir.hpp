@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file ir.hpp
-/// Mid-level IR between AST and Brainfuck.
+/// Intermediate representation (IR) between the AST and Brainfuck.
 
 #include "bflang/common/diagnostics.hpp"
 #include "bflang/frontend/ast.hpp"
@@ -12,24 +12,32 @@
 
 namespace bflang {
 
-enum class IrOpKind {
-    /// Write an immediate byte into a tape cell (absolute index).
-    SetCellImm,
+enum class IrInstructionKind {
+    /// Move tape pointer to absolute `source_cell`.
+    GoToCell,
+    /// Clear the current cell (`[-]`).
+    ClearCell,
+    /// Add `immediate` to the current cell.
+    AddImmediate,
+    /// Non-destructive copy: destination_cell = source_cell (uses scratch).
+    CopyCell,
+    /// Non-destructive add: destination_cell += source_cell (uses scratch).
+    AddCell,
 };
 
-struct IrOp {
-    IrOpKind kind = IrOpKind::SetCellImm;
-    std::size_t cell = 0;
-    std::uint8_t value = 0;
+struct IrInstruction {
+    IrInstructionKind kind = IrInstructionKind::GoToCell;
+    std::size_t source_cell = 0;
+    std::size_t destination_cell = 0;
+    std::uint8_t immediate = 0;
 };
 
 struct IrModule {
-    std::vector<IrOp> ops;
+    std::vector<IrInstruction> instructions;
+    std::size_t scratch_cell = 0;
 };
 
-/// Lower a parsed Ast to IR. Requires a single `main() -> uint8` with a
-/// uint8 literal body for now.
-[[nodiscard]] std::optional<IrModule> lower_to_ir(const Ast& ast,
+[[nodiscard]] std::optional<IrModule> lower_to_ir(const Program& program,
                                                   Diagnostics& diagnostics);
 
 }  // namespace bflang

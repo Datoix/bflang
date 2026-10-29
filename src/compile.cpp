@@ -17,12 +17,12 @@ std::optional<std::string> compile_to_brainfuck(std::string_view source,
     }
 
     Parser parser{tokens, diagnostics};
-    const auto ast = parser.parse();
-    if (!ast || diagnostics.has_errors()) {
+    const auto program = parser.parse();
+    if (!program || diagnostics.has_errors()) {
         return std::nullopt;
     }
 
-    const auto ir = lower_to_ir(*ast, diagnostics);
+    const auto ir = lower_to_ir(*program, diagnostics);
     if (!ir || diagnostics.has_errors()) {
         return std::nullopt;
     }
