@@ -166,7 +166,8 @@ struct Lowering {
     }
 
     [[nodiscard]] bool is_uint8_operand(const Expression& expression) {
-        if (expression.kind == ExpressionKind::Uint8Literal) {
+        if (expression.kind == ExpressionKind::Uint8Literal ||
+            expression.kind == ExpressionKind::CharLiteral) {
             return true;
         }
         if (expression.kind == ExpressionKind::Variable) {
@@ -179,6 +180,7 @@ struct Lowering {
     [[nodiscard]] bool expression_ok(const Expression& expression) {
         switch (expression.kind) {
             case ExpressionKind::Uint8Literal:
+            case ExpressionKind::CharLiteral:
             case ExpressionKind::BoolLiteral:
             case ExpressionKind::Variable:
                 return true;
@@ -271,16 +273,19 @@ struct Lowering {
         const Expression& left = *expression.left;
         const Expression& right = *expression.right;
 
-        if (left.kind == ExpressionKind::Uint8Literal &&
-            right.kind == ExpressionKind::Uint8Literal) {
+        const auto is_byte_lit = [](ExpressionKind kind) {
+            return kind == ExpressionKind::Uint8Literal ||
+                   kind == ExpressionKind::CharLiteral;
+        };
+
+        if (is_byte_lit(left.kind) && is_byte_lit(right.kind)) {
             set_immediate(dest_cell,
                           static_cast<std::uint8_t>(left.uint8_value +
                                                     right.uint8_value));
             return true;
         }
 
-        if (left.kind == ExpressionKind::Variable &&
-            right.kind == ExpressionKind::Uint8Literal) {
+        if (left.kind == ExpressionKind::Variable && is_byte_lit(right.kind)) {
             const auto cell = lookup(left.name);
             if (!cell) {
                 return false;
@@ -291,8 +296,7 @@ struct Lowering {
             return true;
         }
 
-        if (left.kind == ExpressionKind::Uint8Literal &&
-            right.kind == ExpressionKind::Variable) {
+        if (is_byte_lit(left.kind) && right.kind == ExpressionKind::Variable) {
             const auto cell = lookup(right.name);
             if (!cell) {
                 return false;
@@ -470,6 +474,7 @@ bool Lowering::eval_into(const Expression& expression, std::size_t dest_cell) {
     }
     switch (expression.kind) {
         case ExpressionKind::Uint8Literal:
+        case ExpressionKind::CharLiteral:
             set_immediate(dest_cell, expression.uint8_value);
             return true;
         case ExpressionKind::BoolLiteral:

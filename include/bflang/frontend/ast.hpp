@@ -18,6 +18,7 @@ enum class TypeName {
 
 enum class ExpressionKind {
     Uint8Literal,
+    CharLiteral,  ///< `'…'` — stored in `uint8_value`.
     BoolLiteral,
     Variable,
     Add,

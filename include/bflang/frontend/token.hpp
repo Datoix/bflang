@@ -14,6 +14,7 @@ enum class TokenKind {
 
     Ident,
     Uint8Literal,
+    CharLiteral,
 
     KwFun,
     KwEnd,

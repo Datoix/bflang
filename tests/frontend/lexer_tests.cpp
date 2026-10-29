@@ -71,6 +71,37 @@ TEST_CASE("lexer reports unexpected character", "[frontend][lexer]") {
     CHECK(lex_has_errors("fun main() -> uint8\n@\nend"));
 }
 
+TEST_CASE("lexer tokenizes character literals", "[frontend][lexer]") {
+    const auto tokens = lex("'A' '\\n' '\\t' '\\r' '\\\\' '\\'' '\\0'");
+    CHECK(tokens[0].kind == bflang::TokenKind::CharLiteral);
+    CHECK(tokens[0].text == "'A'");
+    CHECK(tokens[1].kind == bflang::TokenKind::CharLiteral);
+    CHECK(tokens[1].text == "'\\n'");
+    CHECK(tokens[2].kind == bflang::TokenKind::CharLiteral);
+    CHECK(tokens[2].text == "'\\t'");
+    CHECK(tokens[3].kind == bflang::TokenKind::CharLiteral);
+    CHECK(tokens[3].text == "'\\r'");
+    CHECK(tokens[4].kind == bflang::TokenKind::CharLiteral);
+    CHECK(tokens[4].text == "'\\\\'");
+    CHECK(tokens[5].kind == bflang::TokenKind::CharLiteral);
+    CHECK(tokens[5].text == "'\\''");
+    CHECK(tokens[6].kind == bflang::TokenKind::CharLiteral);
+    CHECK(tokens[6].text == "'\\0'");
+}
+
+TEST_CASE("lexer rejects empty character literal", "[frontend][lexer]") {
+    CHECK(lex_has_errors("''"));
+}
+
+TEST_CASE("lexer rejects unterminated character literal", "[frontend][lexer]") {
+    CHECK(lex_has_errors("'A"));
+    CHECK(lex_has_errors("'\\n"));
+}
+
+TEST_CASE("lexer rejects multi-character literal body", "[frontend][lexer]") {
+    CHECK(lex_has_errors("'ab'"));
+}
+
 TEST_CASE("lexer tokenizes control flow and comparisons", "[frontend][lexer]") {
     const auto tokens =
         lex("if while for else == != < <= > >= true false print read");

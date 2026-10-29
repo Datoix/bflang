@@ -153,6 +153,41 @@ Token Lexer::lex_number(std::size_t begin) {
     return token;
 }
 
+Token Lexer::lex_char_literal(std::size_t begin) {
+    advance();  // opening '
+    if (at_end() || peek() == '\n') {
+        emit_error("unterminated character literal");
+        return make(TokenKind::CharLiteral, begin);
+    }
+    if (peek() == '\'') {
+        emit_error("empty character literal");
+        advance();
+        return make(TokenKind::CharLiteral, begin);
+    }
+    if (peek() == '\\') {
+        advance();
+        if (at_end() || peek() == '\n') {
+            emit_error("unterminated character literal");
+            return make(TokenKind::CharLiteral, begin);
+        }
+        advance();  // escape body
+    } else {
+        advance();  // one character
+    }
+    if (!at_end() && peek() == '\'') {
+        advance();
+    } else {
+        emit_error("expected closing ' in character literal");
+        while (!at_end() && peek() != '\'' && peek() != '\n') {
+            advance();
+        }
+        if (!at_end() && peek() == '\'') {
+            advance();
+        }
+    }
+    return make(TokenKind::CharLiteral, begin);
+}
+
 std::vector<Token> Lexer::tokenize() {
     std::vector<Token> tokens;
     while (!at_end()) {
@@ -170,6 +205,10 @@ std::vector<Token> Lexer::tokenize() {
         }
         if (std::isdigit(static_cast<unsigned char>(ch)) != 0) {
             tokens.push_back(lex_number(begin));
+            continue;
+        }
+        if (ch == '\'') {
+            tokens.push_back(lex_char_literal(begin));
             continue;
         }
 

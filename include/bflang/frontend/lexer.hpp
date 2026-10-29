@@ -30,6 +30,7 @@ private:
     [[nodiscard]] Token make(TokenKind kind, std::size_t begin) const;
     [[nodiscard]] Token lex_ident_or_keyword(std::size_t begin);
     [[nodiscard]] Token lex_number(std::size_t begin);
+    [[nodiscard]] Token lex_char_literal(std::size_t begin);
 
     std::string_view source_;
     std::string_view filename_;

@@ -113,6 +113,50 @@ std::optional<Expression> Parser::parse_primary() {
         expression.uint8_value = static_cast<std::uint8_t>(value);
         return expression;
     }
+    if (check(TokenKind::CharLiteral)) {
+        const Token& lit = advance();
+        // Expected shapes: 'x' or '\y' (y in n t r \ ' 0).
+        if (lit.text.size() < 3 || lit.text.front() != '\'' ||
+            lit.text.back() != '\'') {
+            error_at(lit, "invalid character literal");
+            return std::nullopt;
+        }
+        std::uint8_t value = 0;
+        if (lit.text.size() == 3) {
+            value = static_cast<std::uint8_t>(lit.text[1]);
+        } else if (lit.text.size() == 4 && lit.text[1] == '\\') {
+            switch (lit.text[2]) {
+                case 'n':
+                    value = '\n';
+                    break;
+                case 't':
+                    value = '\t';
+                    break;
+                case 'r':
+                    value = '\r';
+                    break;
+                case '\\':
+                    value = '\\';
+                    break;
+                case '\'':
+                    value = '\'';
+                    break;
+                case '0':
+                    value = 0;
+                    break;
+                default:
+                    error_at(lit, "unknown character escape");
+                    return std::nullopt;
+            }
+        } else {
+            error_at(lit, "invalid character literal");
+            return std::nullopt;
+        }
+        Expression expression;
+        expression.kind = ExpressionKind::CharLiteral;
+        expression.uint8_value = value;
+        return expression;
+    }
     if (match(TokenKind::KwTrue)) {
         Expression expression;
         expression.kind = ExpressionKind::BoolLiteral;

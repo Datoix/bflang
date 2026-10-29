@@ -175,6 +175,42 @@ TEST_CASE("parser rejects if without end", "[frontend][parser]") {
 end)"));
 }
 
+TEST_CASE("parser accepts character literals", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    print 'A';
+    print '\n';
+    print '\t';
+    print '\r';
+    print '\\';
+    print '\'';
+    print '\0';
+    0
+end)");
+    CHECK(ast->functions[0].statements[0].expression.kind ==
+          bflang::ExpressionKind::CharLiteral);
+    CHECK(ast->functions[0].statements[0].expression.uint8_value ==
+          static_cast<std::uint8_t>('A'));
+    CHECK(ast->functions[0].statements[1].expression.uint8_value ==
+          static_cast<std::uint8_t>('\n'));
+    CHECK(ast->functions[0].statements[2].expression.uint8_value ==
+          static_cast<std::uint8_t>('\t'));
+    CHECK(ast->functions[0].statements[3].expression.uint8_value ==
+          static_cast<std::uint8_t>('\r'));
+    CHECK(ast->functions[0].statements[4].expression.uint8_value ==
+          static_cast<std::uint8_t>('\\'));
+    CHECK(ast->functions[0].statements[5].expression.uint8_value ==
+          static_cast<std::uint8_t>('\''));
+    CHECK(ast->functions[0].statements[6].expression.uint8_value == 0);
+}
+
+TEST_CASE("parser rejects unknown character escape", "[frontend][parser]") {
+    CHECK(parse_fails("fun main() -> uint8\nprint '\\q';\n0\nend"));
+}
+
+TEST_CASE("parser rejects multi-character literal", "[frontend][parser]") {
+    CHECK(parse_fails("fun main() -> uint8\nprint 'ab';\n0\nend"));
+}
+
 TEST_CASE("parser accepts print and read", "[frontend][parser]") {
     const auto ast = parse_ok(R"(fun main() -> uint8
     mut uint8 x = 0;

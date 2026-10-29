@@ -176,12 +176,23 @@ end)") == 11);
 
 TEST_CASE("codegen print writes stdout bytes", "[codegen]") {
     const auto result = run_program(R"(fun main() -> uint8
-    print 65;
-    print 10;
+    print 'A';
+    print '\n';
     0
 end)");
     CHECK(result.cell0 == 0);
     CHECK(result.stdout_text == "A\n");
+}
+
+TEST_CASE("codegen uses character literals in add and compare", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    uint8 digit = '0' + 5;
+    mut uint8 n = 0;
+    if digit == '5'
+        n = digit;
+    end
+    n
+end)") == static_cast<std::uint8_t>('5'));
 }
 
 TEST_CASE("codegen read loads stdin into mut uint8", "[codegen]") {
@@ -210,8 +221,8 @@ TEST_CASE("codegen runs examples/minimal.bfl showcase", "[codegen]") {
     while ok
         if n < 3
             n = n + base;
-            print n + 48;
-            print 10;
+            print n + '0';
+            print '\n';
         else
             ok = false;
         end
