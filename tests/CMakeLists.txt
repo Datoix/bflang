@@ -13,6 +13,11 @@ target_link_libraries(bflang_tests
         Catch2::Catch2WithMain
 )
 
+target_compile_definitions(bflang_tests
+    PRIVATE
+        BFLANG_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+)
+
 bflang_enable_warnings(bflang_tests)
 
 catch_discover_tests(bflang_tests)

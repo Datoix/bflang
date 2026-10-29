@@ -1,5 +1,5 @@
 /// @file lexer_tests.cpp
-/// Phase-1 lexer coverage for the minimal program tokens.
+/// Lexer coverage for current frontend tokens and errors.
 
 #include "bflang/common/diagnostics.hpp"
 #include "bflang/frontend/lexer.hpp"
@@ -17,6 +17,13 @@ namespace {
     auto tokens = lexer.tokenize();
     REQUIRE_FALSE(diagnostics.has_errors());
     return tokens;
+}
+
+[[nodiscard]] bool lex_has_errors(std::string_view source) {
+    bflang::Diagnostics diagnostics;
+    bflang::Lexer lexer{source, "test.bfl", diagnostics};
+    (void)lexer.tokenize();
+    return diagnostics.has_errors();
 }
 
 }  // namespace
@@ -53,4 +60,13 @@ TEST_CASE("lexer accepts optional end semicolon as Semi token",
     REQUIRE(tokens.size() >= 10);
     CHECK(tokens[7].kind == bflang::TokenKind::KwEnd);
     CHECK(tokens[8].kind == bflang::TokenKind::Semi);
+}
+
+TEST_CASE("lexer tokenizes bool keyword", "[frontend][lexer]") {
+    const auto tokens = lex("fun main() -> bool\n0\nend");
+    CHECK(tokens[5].kind == bflang::TokenKind::KwBool);
+}
+
+TEST_CASE("lexer reports unexpected character", "[frontend][lexer]") {
+    CHECK(lex_has_errors("fun main() -> uint8\n@\nend"));
 }

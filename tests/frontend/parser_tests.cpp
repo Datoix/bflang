@@ -1,5 +1,5 @@
 /// @file parser_tests.cpp
-/// Phase-1 parser: `fun main() -> uint8` + trailing literal + `end`.
+/// Parser coverage for fun main, types, and syntax errors.
 
 #include "bflang/common/diagnostics.hpp"
 #include "bflang/frontend/ast.hpp"
@@ -8,7 +8,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <fstream>
 #include <optional>
+#include <sstream>
+#include <string>
 #include <string_view>
 
 namespace {
@@ -30,9 +33,20 @@ namespace {
     bflang::Diagnostics diagnostics;
     bflang::Lexer lexer{source, "test.bfl", diagnostics};
     const auto tokens = lexer.tokenize();
+    if (diagnostics.has_errors()) {
+        return true;
+    }
     bflang::Parser parser{tokens, diagnostics};
     const auto ast = parser.parse();
     return !ast.has_value() || diagnostics.has_errors();
+}
+
+[[nodiscard]] std::string read_file(const std::string& path) {
+    std::ifstream file{path};
+    REQUIRE(file);
+    std::ostringstream buffer;
+    buffer << file.rdbuf();
+    return buffer.str();
 }
 
 }  // namespace
@@ -66,7 +80,40 @@ TEST_CASE("parser rejects uint8 literal above 255", "[frontend][parser]") {
 }
 
 TEST_CASE("parser accepts void return type in header", "[frontend][parser]") {
-    // Body is still a uint8 literal in Phase 1; type-check comes later.
     const auto ast = parse_ok("fun main() -> void\n0\nend");
     CHECK(ast->functions[0].return_type == bflang::TypeAst::Void);
+}
+
+TEST_CASE("parser accepts bool return type in header", "[frontend][parser]") {
+    const auto ast = parse_ok("fun main() -> bool\n0\nend");
+    CHECK(ast->functions[0].return_type == bflang::TypeAst::Bool);
+}
+
+TEST_CASE("parser rejects missing opening paren", "[frontend][parser]") {
+    CHECK(parse_fails("fun main) -> uint8\n1\nend"));
+}
+
+TEST_CASE("parser rejects missing arrow", "[frontend][parser]") {
+    CHECK(parse_fails("fun main() uint8\n1\nend"));
+}
+
+TEST_CASE("parser rejects missing closing paren", "[frontend][parser]") {
+    CHECK(parse_fails("fun main( -> uint8\n1\nend"));
+}
+
+TEST_CASE("parser rejects missing fun keyword", "[frontend][parser]") {
+    CHECK(parse_fails("main() -> uint8\n1\nend"));
+}
+
+TEST_CASE("parser rejects trailing tokens after function", "[frontend][parser]") {
+    CHECK(parse_fails("fun main() -> uint8\n1\nend\nfun other() -> uint8\n2\nend"));
+}
+
+TEST_CASE("parser accepts examples/minimal.bfl from disk", "[frontend][parser]") {
+    const std::string source =
+        read_file(std::string{BFLANG_SOURCE_DIR} + "/examples/minimal.bfl");
+    const auto ast = parse_ok(source);
+    REQUIRE(ast->functions.size() == 1);
+    CHECK(ast->functions[0].name == "main");
+    CHECK(ast->functions[0].body.uint8_value == 42);
 }
