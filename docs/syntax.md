@@ -10,14 +10,12 @@ See [`examples/minimal.bfl`](../examples/minimal.bfl) (living showcase).
 fun main() -> uint8
     mut uint8 n = 0;
     uint8 base = 1;
-    mut bool ok = true;
-    while ok
-        if n < 3
-            n = n + base;
-            print n + '0';
-            print '\n';
-        else
-            ok = false;
+    while n < 10
+        n = n + base;
+        print n + '0';
+        print '\n';
+        if n == 3
+            break;
         end
     end
     if n == 3
@@ -37,7 +35,7 @@ Compiles to Brainfuck that leaves the function result in tape cell 0. `print` wr
 Program     := Function
 Function    := "fun" Ident "(" ")" "->" Type Statement* Expression "end" [ ";" ]
 Type        := "uint8" | "void" | "bool"
-Statement   := Declaration | Assignment | If | While | For | Print | Read
+Statement   := Declaration | Assignment | If | While | For | Print | Read | Break
 Declaration := [ "mut" ] Type Ident "=" Expression ";"
 Assignment  := Ident "=" Expression ";"
 If          := "if" Condition Statement* [ "else" Statement* ] "end"
@@ -45,6 +43,7 @@ While       := "while" Condition Statement* "end"
 For         := "for" Declaration Condition ";" AssignmentNoSemi Statement* "end"
 Print       := "print" Expression ";"
 Read        := "read" Ident ";"
+Break       := "break" ";"
 Condition   := Comparison | BoolPrimary
 Comparison  := Primary ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Primary
 Expression  := Primary { "+" Primary }
@@ -61,6 +60,7 @@ CharBody    := plain char | "\" ( "n" | "t" | "r" | "\" | "'" | "0" )
 - `print` emits one stdout byte from the expression value (BF `.`).
 - `read` stores one stdin byte into an existing `mut uint8` (BF `,`; EOF → 0).
 - Ordering compares require uint8 operands. Bool conditions use a bool primary or any comparison.
+- `break;` exits the nearest `while` / `for`.
 - No `then` keyword; each `if` / `while` / `for` closes with its own `end`.
 - `//` line comments are skipped by the lexer.
 
@@ -74,4 +74,4 @@ cmake --build build
 
 ### Not yet
 
-`and`/`or`, other arithmetic, arrays, structs, modules, string literals, `char` type keyword.
+`and`/`or`, other arithmetic, `continue`, arrays, structs, modules, string literals, `char` type keyword.
