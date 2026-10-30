@@ -55,7 +55,7 @@ Break       := "break" ";"
 Condition   := BoolAtom [ ( "and" | "or" ) BoolAtom ]
 BoolAtom    := Comparison | BoolPrimary | "(" Condition ")"
 Comparison  := Primary ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Primary
-Expression  := Unary [ ( "+" | "-" | "*" | "/" | "%" ) Unary ]
+Expression  := Unary [ ( "+" | "-" | "*" | "/" | "%" | "&" | "|" | "^" ) Unary ]
 Unary       := "-" Unary | Primary
 Primary     := Uint8Literal | CharLiteral | BoolLiteral | ArrayLiteral
              | Ident [ "[" Expression "]" | "(" [ Args ] ")" ]
@@ -73,6 +73,7 @@ CharBody    := plain char | "\" ( "n" | "t" | "r" | "\" | "'" | "0" )
 - Char literals are uint8 byte values (no separate `char` type yet).
 - Escapes: `\n` `\t` `\r` `\\` `\'` `\0`.
 - Arithmetic: `+`, `-`, `*`, `/`, `%`, unary `-` (uint8 wrap). At most one binary operator per expression; nest with `(…)`.
+- Bitwise: `&`, `|`, `^` on uint8 (wrapping byte ops). Same single-operator / parentheses rule as arithmetic.
 - Literal divisor `0` in `/` or `%` is a compile error. Runtime divisor `0` is undefined.
 - `and` / `or` are short-circuit, conditions only. At most one `and`/`or` per condition; nest with `(…)`.
 - `print` emits one stdout byte from the expression value (BF `.`).
@@ -96,4 +97,4 @@ Compiler IR (AST → tape ops): see [`ir.md`](ir.md).
 
 ### Not yet
 
-bitwise ops, `not`, `continue`, recursion / call stack, index width for `N` > 256 ergonomics, structs, modules, string literals, `char` type keyword.
+`not`, `continue`, shifts, bitwise unary `~`, recursion / call stack, index width for `N` > 256 ergonomics, structs, modules, string literals, `char` type keyword.
