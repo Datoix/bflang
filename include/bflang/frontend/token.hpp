@@ -31,6 +31,8 @@ enum class TokenKind {
     KwPrint,
     KwRead,
     KwBreak,
+    KwAnd,
+    KwOr,
 
     LParen,
     RParen,
@@ -48,6 +50,9 @@ enum class TokenKind {
     GreaterEqual,
     Plus,
     Minus,
+    Star,
+    Slash,
+    Percent,
 };
 
 struct Token {

@@ -197,9 +197,34 @@ std::optional<Expression> Parser::parse_array_literal() {
     return expression;
 }
 
+bool Parser::check_arith_op() const {
+    return check_any({TokenKind::Plus, TokenKind::Minus, TokenKind::Star,
+                      TokenKind::Slash, TokenKind::Percent});
+}
+
+bool Parser::check_condition_op() const {
+    return check_any({TokenKind::KwAnd, TokenKind::KwOr, TokenKind::EqualEqual,
+                      TokenKind::BangEqual, TokenKind::Less, TokenKind::LessEqual,
+                      TokenKind::Greater, TokenKind::GreaterEqual});
+}
+
+void Parser::error_need_parens() {
+    error_at(peek(), "use parentheses to combine operators");
+}
+
 std::optional<Expression> Parser::parse_primary() {
     if (check(TokenKind::LBracket)) {
         return parse_array_literal();
+    }
+    if (match(TokenKind::LParen)) {
+        auto inner = parse_expression();
+        if (!inner) {
+            return std::nullopt;
+        }
+        if (!expect(TokenKind::RParen, "expected ')' after expression")) {
+            return std::nullopt;
+        }
+        return inner;
     }
     if (match(TokenKind::Minus)) {
         auto operand = parse_primary();
@@ -327,29 +352,95 @@ std::optional<Expression> Parser::parse_expression() {
     if (!left) {
         return std::nullopt;
     }
-    while (true) {
-        ExpressionKind kind = ExpressionKind::Add;
-        if (match(TokenKind::Plus)) {
-            kind = ExpressionKind::Add;
-        } else if (match(TokenKind::Minus)) {
-            kind = ExpressionKind::Sub;
-        } else {
-            break;
-        }
-        auto right = parse_primary();
-        if (!right) {
-            return std::nullopt;
-        }
-        left = Expression{
-            .kind = kind,
-            .left = std::make_unique<Expression>(std::move(*left)),
-            .right = std::make_unique<Expression>(std::move(*right)),
-        };
+
+    ExpressionKind kind = ExpressionKind::Add;
+    if (match(TokenKind::Plus)) {
+        kind = ExpressionKind::Add;
+    } else if (match(TokenKind::Minus)) {
+        kind = ExpressionKind::Sub;
+    } else if (match(TokenKind::Star)) {
+        kind = ExpressionKind::Mul;
+    } else if (match(TokenKind::Slash)) {
+        kind = ExpressionKind::Div;
+    } else if (match(TokenKind::Percent)) {
+        kind = ExpressionKind::Mod;
+    } else {
+        return left;
     }
-    return left;
+
+    auto right = parse_primary();
+    if (!right) {
+        return std::nullopt;
+    }
+    if (check_arith_op()) {
+        error_need_parens();
+        return std::nullopt;
+    }
+    return Expression{
+        .kind = kind,
+        .left = std::make_unique<Expression>(std::move(*left)),
+        .right = std::make_unique<Expression>(std::move(*right)),
+    };
 }
 
-std::optional<Expression> Parser::parse_condition() {
+std::optional<Expression> Parser::parse_bool_atom() {
+    // `(…)` may be `(Expression)` (e.g. `(a + b) == 3`) or `(Condition)`
+    // (e.g. `(a and b) or c`). Prefer a complete expression through `)`.
+    if (check(TokenKind::LParen)) {
+        const std::size_t saved = index_;
+        advance();  // (
+        auto as_expression = parse_expression();
+        if (as_expression && match(TokenKind::RParen)) {
+            // Fall through to optional compare below using this expression.
+            auto left = std::move(*as_expression);
+            ExpressionKind kind = ExpressionKind::Equal;
+            bool have_compare = true;
+            if (match(TokenKind::EqualEqual)) {
+                kind = ExpressionKind::Equal;
+            } else if (match(TokenKind::BangEqual)) {
+                kind = ExpressionKind::NotEqual;
+            } else if (match(TokenKind::LessEqual)) {
+                kind = ExpressionKind::LessEqual;
+            } else if (match(TokenKind::Less)) {
+                kind = ExpressionKind::Less;
+            } else if (match(TokenKind::GreaterEqual)) {
+                kind = ExpressionKind::GreaterEqual;
+            } else if (match(TokenKind::Greater)) {
+                kind = ExpressionKind::Greater;
+            } else {
+                have_compare = false;
+            }
+            if (!have_compare) {
+                return left;
+            }
+            auto right = parse_primary();
+            if (!right) {
+                return std::nullopt;
+            }
+            if (check_any({TokenKind::EqualEqual, TokenKind::BangEqual,
+                           TokenKind::Less, TokenKind::LessEqual,
+                           TokenKind::Greater, TokenKind::GreaterEqual})) {
+                error_need_parens();
+                return std::nullopt;
+            }
+            return Expression{
+                .kind = kind,
+                .left = std::make_unique<Expression>(std::move(left)),
+                .right = std::make_unique<Expression>(std::move(*right)),
+            };
+        }
+        index_ = saved;
+        advance();  // (
+        auto as_condition = parse_condition();
+        if (!as_condition) {
+            return std::nullopt;
+        }
+        if (!expect(TokenKind::RParen, "expected ')' after condition")) {
+            return std::nullopt;
+        }
+        return as_condition;
+    }
+
     auto left = parse_primary();
     if (!left) {
         return std::nullopt;
@@ -379,6 +470,42 @@ std::optional<Expression> Parser::parse_condition() {
 
     auto right = parse_primary();
     if (!right) {
+        return std::nullopt;
+    }
+    if (check_any({TokenKind::EqualEqual, TokenKind::BangEqual, TokenKind::Less,
+                   TokenKind::LessEqual, TokenKind::Greater,
+                   TokenKind::GreaterEqual})) {
+        error_need_parens();
+        return std::nullopt;
+    }
+    return Expression{
+        .kind = kind,
+        .left = std::make_unique<Expression>(std::move(*left)),
+        .right = std::make_unique<Expression>(std::move(*right)),
+    };
+}
+
+std::optional<Expression> Parser::parse_condition() {
+    auto left = parse_bool_atom();
+    if (!left) {
+        return std::nullopt;
+    }
+
+    ExpressionKind kind = ExpressionKind::And;
+    if (match(TokenKind::KwAnd)) {
+        kind = ExpressionKind::And;
+    } else if (match(TokenKind::KwOr)) {
+        kind = ExpressionKind::Or;
+    } else {
+        return left;
+    }
+
+    auto right = parse_bool_atom();
+    if (!right) {
+        return std::nullopt;
+    }
+    if (check_condition_op()) {
+        error_need_parens();
         return std::nullopt;
     }
     return Expression{

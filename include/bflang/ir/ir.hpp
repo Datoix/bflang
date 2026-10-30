@@ -39,8 +39,8 @@ struct IrInstruction {
 /// Lowered program ready for Brainfuck emission.
 struct IrModule {
     std::vector<IrInstruction> instructions;
-    /// First scratch cell; codegen uses this (and the next few) as temps.
-    /// Locals occupy `0 .. scratch_cell-1`.
+    /// Base of the scratch pool (`scratch0` for CopyCell/AddCell). Locals and
+    /// frames live in `1 .. scratch_cell-1`; cell 0 is main's result.
     std::size_t scratch_cell = 0;
 };
 

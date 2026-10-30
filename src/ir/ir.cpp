@@ -1,9 +1,10 @@
 /// @file ir.cpp
-/// AST → IR implementation.
+/// AST → IR: allocate tape cells, emit cell ops for each AST node.
 ///
-/// Tape layout:
-/// `[main locals…][inline frame pool…][scratch0…3][cond][else_flag][zero_probe][break_flag]`.
-/// Non-recursive calls are inlined; callee scalars/locals use the frame pool.
+/// Tape: `[result=0 | main locals | inline frames | scratch…]`
+/// Cell 0 is reserved for main's return value (keeps it off `scratch0`, which
+/// CopyCell/AddCell use as their temporary). Calls are inlined into the frame
+/// pool; recursion is rejected earlier.
 
 #include "bflang/ir/ir.hpp"
 
@@ -74,15 +75,20 @@ struct Lowering {
     std::size_t frame_base = 0;
     std::size_t frame_ptr = 0;
 
-    std::size_t scratch0 = 0;
-    std::size_t scratch1 = 0;
-    std::size_t scratch2 = 0;
-    std::size_t scratch3 = 0;
-    std::size_t cond_cell = 0;
-    std::size_t else_flag = 0;
-    std::size_t zero_probe = 0;
-    std::size_t break_flag = 0;
-    std::size_t index_flag = 0;  ///< Match flag for variable indexing (not else_flag).
+    // Scratch = reserved tape cells used as compiler temporaries (BF has no
+    // registers). Not language locals; any helper may overwrite them.
+    std::size_t scratch0 = 0;  ///< CopyCell/AddCell only — do not hold values across them.
+    std::size_t scratch1 = 0;  ///< General temp (add/sub RHS, compare LHS copy, …).
+    std::size_t scratch2 = 0;  ///< General temp (compare RHS, div working copy, …).
+    std::size_t scratch3 = 0;  ///< General temp (is_zero/invert_bool, index match, …).
+    std::size_t scratch4 = 0;  ///< Mul counter / div remainder.
+    std::size_t scratch5 = 0;  ///< Mul factor / div divisor.
+    std::size_t continue_flag = 0;  ///< Div loop latch (`less_than_into` uses branch_flag).
+    std::size_t cond_cell = 0;      ///< if/while/for condition value.
+    std::size_t branch_flag = 0;    ///< Secondary arm (else, short-circuit, < internals).
+    std::size_t zero_probe = 0;     ///< Scratch copy for zero-tests.
+    std::size_t break_flag = 0;     ///< Set by break; loop recheck clears cond.
+    std::size_t index_flag = 0;     ///< Hit flag in variable-index scan.
     std::size_t loop_depth = 0;
 
     void emit(IrInstruction instruction) {
@@ -163,6 +169,54 @@ struct Lowering {
         copy_cell(scratch3, cell);
     }
 
+    [[nodiscard]] bool load_uint8(const Expression& expression,
+                                  std::size_t dest) {
+        if (is_byte_literal(expression.kind)) {
+            set_immediate(dest, expression.uint8_value);
+            return true;
+        }
+        return eval_into(expression, dest);
+    }
+
+    /// Prefer `preferred`, but not scratch0/4/5/continue_flag (arith/CopyCell clash).
+    [[nodiscard]] std::size_t arith_accumulator(std::size_t preferred) const {
+        if (preferred == scratch0 || preferred == scratch4 ||
+            preferred == scratch5 || preferred == continue_flag) {
+            return cond_cell;
+        }
+        return preferred;
+    }
+
+    /// One division step. Preconditions: scratch4=rem, scratch5=div, quot cleared
+    /// or holding the running quotient. Uses continue_flag / index_flag / zero_probe.
+    void emit_div_step(std::size_t quot_cell) {
+        // rem_lt_div = (scratch4 < scratch5); less_than_into destroys its inputs.
+        copy_cell(scratch4, scratch1);
+        copy_cell(scratch5, scratch2);
+        less_than_into(scratch1, scratch2, zero_probe);
+
+        // if (rem < div) stop; else rem -= div, ++quot
+        set_immediate(index_flag, 1);
+
+        go_to(zero_probe);
+        loop_open();
+        clear();
+        set_immediate(index_flag, 0);
+        set_immediate(continue_flag, 0);
+        go_to(zero_probe);
+        loop_close();
+
+        go_to(index_flag);
+        loop_open();
+        clear();
+        copy_cell(scratch5, scratch2);
+        subtract_into(scratch2, scratch4);
+        go_to(quot_cell);
+        add_immediate(1);
+        go_to(index_flag);
+        loop_close();
+    }
+
     void less_than_into(std::size_t a_cell, std::size_t b_cell,
                         std::size_t dest) {
         set_immediate(dest, 0);
@@ -171,10 +225,10 @@ struct Lowering {
         copy_cell(a_cell, zero_probe);
         is_zero_into(zero_probe, scratch3);
 
-        set_immediate(else_flag, 1);
+        set_immediate(branch_flag, 1);
         go_to(scratch3);
         loop_open();
-        set_immediate(else_flag, 0);
+        set_immediate(branch_flag, 0);
         set_immediate(dest, 1);
         go_to(b_cell);
         clear();
@@ -182,13 +236,13 @@ struct Lowering {
         clear();
         loop_close();
 
-        go_to(else_flag);
+        go_to(branch_flag);
         loop_open();
         go_to(a_cell);
         sub_immediate(1);
         go_to(b_cell);
         sub_immediate(1);
-        go_to(else_flag);
+        go_to(branch_flag);
         clear();
         loop_close();
 
@@ -224,7 +278,10 @@ struct Lowering {
                    it->second->return_type == TypeName::Uint8;
         }
         if (expression.kind == ExpressionKind::Add ||
-            expression.kind == ExpressionKind::Sub) {
+            expression.kind == ExpressionKind::Sub ||
+            expression.kind == ExpressionKind::Mul ||
+            expression.kind == ExpressionKind::Div ||
+            expression.kind == ExpressionKind::Mod) {
             return expression.left && expression.right &&
                    is_uint8_operand(*expression.left) &&
                    is_uint8_operand(*expression.right);
@@ -324,6 +381,136 @@ struct Lowering {
         } else {
             add_cell(scratch1, dest_cell);
         }
+        return true;
+    }
+
+    /// Repeated add: product += right, left times. scratch4=count, scratch5=factor.
+    [[nodiscard]] bool eval_mul(const Expression& expression,
+                                std::size_t dest_cell) {
+        const Expression& left = *expression.left;
+        const Expression& right = *expression.right;
+
+        if (is_byte_literal(left.kind) && is_byte_literal(right.kind)) {
+            set_immediate(dest_cell,
+                          static_cast<std::uint8_t>(left.uint8_value *
+                                                    right.uint8_value));
+            return true;
+        }
+
+        const std::size_t product = arith_accumulator(dest_cell);
+        if (!eval_into(left, product)) {
+            return false;
+        }
+        copy_cell(product, scratch4);  // before RHS eval clobbers product
+        if (!load_uint8(right, scratch5)) {
+            return false;
+        }
+
+        set_immediate(product, 0);
+        go_to(scratch4);
+        loop_open();
+        add_cell(scratch5, product);
+        go_to(scratch4);
+        sub_immediate(1);
+        loop_close();
+
+        if (product != dest_cell) {
+            copy_cell(product, dest_cell);
+        }
+        return true;
+    }
+
+    /// while (!(rem < div)) { rem -= div; ++quot }. scratch4=rem, scratch5=div.
+    [[nodiscard]] bool eval_div_or_mod(const Expression& expression,
+                                       std::size_t dest_cell, bool modulo) {
+        const Expression& left = *expression.left;
+        const Expression& right = *expression.right;
+
+        if (is_byte_literal(right.kind) && right.uint8_value == 0) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "division by zero");
+            return false;
+        }
+
+        if (is_byte_literal(left.kind) && is_byte_literal(right.kind)) {
+            const std::uint8_t value =
+                modulo ? static_cast<std::uint8_t>(left.uint8_value %
+                                                   right.uint8_value)
+                       : static_cast<std::uint8_t>(left.uint8_value /
+                                                   right.uint8_value);
+            set_immediate(dest_cell, value);
+            return true;
+        }
+
+        const std::size_t quot = arith_accumulator(dest_cell);
+        if (!eval_into(left, quot)) {
+            return false;
+        }
+        copy_cell(quot, scratch4);
+        if (!load_uint8(right, scratch5)) {
+            return false;
+        }
+        set_immediate(quot, 0);
+
+        set_immediate(continue_flag, 1);
+        go_to(continue_flag);
+        loop_open();
+        emit_div_step(quot);
+        go_to(continue_flag);
+        loop_close();
+
+        if (modulo) {
+            copy_cell(scratch4, dest_cell);
+        } else if (quot != dest_cell) {
+            copy_cell(quot, dest_cell);
+        }
+        return true;
+    }
+
+    [[nodiscard]] bool eval_and(const Expression& expression,
+                                std::size_t dest_cell) {
+        if (!eval_into(*expression.left, dest_cell)) {
+            return false;
+        }
+
+        // branch_flag = (left != 0); dest cleared
+        set_immediate(branch_flag, 0);
+        go_to(dest_cell);
+        loop_open();
+        clear();
+        set_immediate(branch_flag, 1);
+        go_to(dest_cell);
+        loop_close();
+
+        go_to(branch_flag);
+        loop_open();
+        clear();
+        if (!eval_into(*expression.right, dest_cell)) {
+            return false;
+        }
+        go_to(branch_flag);
+        loop_close();
+        return true;
+    }
+
+    [[nodiscard]] bool eval_or(const Expression& expression,
+                               std::size_t dest_cell) {
+        if (!eval_into(*expression.left, dest_cell)) {
+            return false;
+        }
+
+        // branch_flag = (left == 0)
+        copy_cell(dest_cell, zero_probe);
+        is_zero_into(zero_probe, branch_flag);
+
+        go_to(branch_flag);
+        loop_open();
+        clear();
+        if (!eval_into(*expression.right, dest_cell)) {
+            return false;
+        }
+        go_to(branch_flag);
+        loop_close();
         return true;
     }
 
@@ -650,16 +837,16 @@ struct Lowering {
         --loop_depth;
 
         // If break_flag set: clear cond. Else: optional step + re-eval cond.
-        set_immediate(else_flag, 1);
+        set_immediate(branch_flag, 1);
         go_to(break_flag);
         loop_open();
-        set_immediate(else_flag, 0);
+        set_immediate(branch_flag, 0);
         set_immediate(cond_cell, 0);
         go_to(break_flag);
         clear();
         loop_close();
 
-        go_to(else_flag);
+        go_to(branch_flag);
         loop_open();
         if (after_body != nullptr && !(*after_body)()) {
             return false;
@@ -667,7 +854,7 @@ struct Lowering {
         if (!eval_into(condition, cond_cell)) {
             return false;
         }
-        go_to(else_flag);
+        go_to(branch_flag);
         clear();
         loop_close();
 
@@ -680,10 +867,10 @@ struct Lowering {
         if (!eval_into(statement.condition, cond_cell)) {
             return false;
         }
-        set_immediate(else_flag, 1);
+        set_immediate(branch_flag, 1);
         go_to(cond_cell);
         loop_open();
-        set_immediate(else_flag, 0);
+        set_immediate(branch_flag, 0);
         if (!lower_statements(statement.then_body)) {
             return false;
         }
@@ -691,12 +878,12 @@ struct Lowering {
         clear();
         loop_close();
 
-        go_to(else_flag);
+        go_to(branch_flag);
         loop_open();
         if (!lower_statements(statement.else_body)) {
             return false;
         }
-        go_to(else_flag);
+        go_to(branch_flag);
         clear();
         loop_close();
         return true;
@@ -781,11 +968,11 @@ bool Lowering::expression_ok(const Expression& expression) {
             return expression.right && expression_ok(*expression.right);
         case ExpressionKind::Add:
         case ExpressionKind::Sub:
-            if (!expression.left || !expression.right) {
-                return false;
-            }
-            return expression_ok(*expression.left) &&
-                   expression_ok(*expression.right);
+        case ExpressionKind::Mul:
+        case ExpressionKind::Div:
+        case ExpressionKind::Mod:
+        case ExpressionKind::And:
+        case ExpressionKind::Or:
         case ExpressionKind::Equal:
         case ExpressionKind::NotEqual:
         case ExpressionKind::Less:
@@ -846,6 +1033,16 @@ bool Lowering::eval_into(const Expression& expression, std::size_t dest_cell) {
             return eval_add_or_sub(expression, dest_cell, false);
         case ExpressionKind::Sub:
             return eval_add_or_sub(expression, dest_cell, true);
+        case ExpressionKind::Mul:
+            return eval_mul(expression, dest_cell);
+        case ExpressionKind::Div:
+            return eval_div_or_mod(expression, dest_cell, false);
+        case ExpressionKind::Mod:
+            return eval_div_or_mod(expression, dest_cell, true);
+        case ExpressionKind::And:
+            return eval_and(expression, dest_cell);
+        case ExpressionKind::Or:
+            return eval_or(expression, dest_cell);
         case ExpressionKind::Equal:
         case ExpressionKind::NotEqual:
         case ExpressionKind::Less:
@@ -1067,7 +1264,7 @@ std::optional<IrModule> lower_to_ir(const Program& program,
     }
 
     std::unordered_map<std::string, LocalBinding> planned;
-    std::size_t next_cell = 0;
+    std::size_t next_cell = 1;  // leave cell 0 for the result
     bool ok = true;
     collect_main_locals(main->statements, planned, next_cell, diagnostics, ok);
     if (!ok) {
@@ -1093,11 +1290,14 @@ std::optional<IrModule> lower_to_ir(const Program& program,
     lowering.scratch1 = scratch_base + 1;
     lowering.scratch2 = scratch_base + 2;
     lowering.scratch3 = scratch_base + 3;
-    lowering.cond_cell = scratch_base + 4;
-    lowering.else_flag = scratch_base + 5;
-    lowering.zero_probe = scratch_base + 6;
-    lowering.break_flag = scratch_base + 7;
-    lowering.index_flag = scratch_base + 8;
+    lowering.scratch4 = scratch_base + 4;
+    lowering.scratch5 = scratch_base + 5;
+    lowering.continue_flag = scratch_base + 6;
+    lowering.cond_cell = scratch_base + 7;
+    lowering.branch_flag = scratch_base + 8;
+    lowering.zero_probe = scratch_base + 9;
+    lowering.break_flag = scratch_base + 10;
+    lowering.index_flag = scratch_base + 11;
 
     if (!lowering.lower_statements(main->statements)) {
         return std::nullopt;

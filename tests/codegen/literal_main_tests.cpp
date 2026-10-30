@@ -453,6 +453,82 @@ fun main() -> uint8
 end)"));
 }
 
+TEST_CASE("codegen mul div mod wrap and results", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    6 * 7
+end)") == 42);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    200 * 2
+end)") == 144);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    20 / 3
+end)") == 6);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    20 % 3
+end)") == 2);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    (3 + 1) * 5
+end)") == 20);
+}
+
+TEST_CASE("codegen rejects literal division by zero", "[codegen]") {
+    CHECK(compile_fails(R"(fun main() -> uint8
+    1 / 0
+end)"));
+    CHECK(compile_fails(R"(fun main() -> uint8
+    1 % 0
+end)"));
+}
+
+TEST_CASE("codegen and or truth table", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 n = 0;
+    if true and true
+        n = 1;
+    end
+    n
+end)") == 1);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 n = 0;
+    if true and false
+        n = 1;
+    end
+    n
+end)") == 0);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 n = 0;
+    if false or true
+        n = 1;
+    end
+    n
+end)") == 1);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 n = 0;
+    if (false and true) or false
+        n = 1;
+    end
+    n
+end)") == 0);
+}
+
+TEST_CASE("codegen and or short-circuit skips call", "[codegen]") {
+    CHECK(run_main_literal(R"(fun mark(mut uint8[1] xs) -> bool
+    xs[0] = xs[0] + 1;
+    false
+end
+
+fun main() -> uint8
+    mut uint8[1] c = [0];
+    if false and mark(c)
+        c[0] = 9;
+    end
+    if true or mark(c)
+        c[0] = c[0];
+    end
+    c[0]
+end)") == 0);
+}
+
 TEST_CASE("codegen runs examples/minimal.bfl showcase", "[codegen]") {
     const auto result = run_source_file("examples/minimal.bfl", "");
     CHECK(result.cell0 == 4);

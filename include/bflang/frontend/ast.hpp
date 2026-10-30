@@ -26,7 +26,12 @@ enum class ExpressionKind {
     Call,          ///< `name(args…)` — `elements` holds arguments.
     Add,
     Sub,           ///< Binary `left - right`.
+    Mul,           ///< Binary `left * right` (uint8 wrap).
+    Div,           ///< Binary `left / right` (uint8).
+    Mod,           ///< Binary `left % right` (uint8).
     Negate,        ///< Unary `-right`.
+    And,           ///< Short-circuit `left and right` (conditions).
+    Or,            ///< Short-circuit `left or right` (conditions).
     Equal,
     NotEqual,
     Less,

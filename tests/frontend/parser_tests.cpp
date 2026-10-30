@@ -346,3 +346,59 @@ end)");
     CHECK(ast->functions[0].statements[2].condition.kind ==
           bflang::ExpressionKind::Variable);
 }
+
+TEST_CASE("parser accepts mul div mod and parenthesized nesting",
+          "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut uint8 x = 3 * 4;
+    x = (x + 1) * 2;
+    x = x / 5;
+    x = x % 3;
+    x
+end)");
+    CHECK(ast->functions[0].statements[0].expression.kind ==
+          bflang::ExpressionKind::Mul);
+    CHECK(ast->functions[0].statements[1].expression.kind ==
+          bflang::ExpressionKind::Mul);
+    CHECK(ast->functions[0].statements[2].expression.kind ==
+          bflang::ExpressionKind::Div);
+    CHECK(ast->functions[0].statements[3].expression.kind ==
+          bflang::ExpressionKind::Mod);
+}
+
+TEST_CASE("parser accepts and or with parentheses", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut bool a = true;
+    mut bool b = false;
+    mut uint8 n = 0;
+    if a and b
+        n = 1;
+    end
+    if (a and b) or a
+        n = 2;
+    end
+    n
+end)");
+    CHECK(ast->functions[0].statements[3].condition.kind ==
+          bflang::ExpressionKind::And);
+    CHECK(ast->functions[0].statements[4].condition.kind ==
+          bflang::ExpressionKind::Or);
+}
+
+TEST_CASE("parser rejects chained operators without parentheses",
+          "[frontend][parser]") {
+    CHECK(parse_fails(R"(fun main() -> uint8
+    1 + 2 + 3
+end)"));
+    CHECK(parse_fails(R"(fun main() -> uint8
+    1 + 2 * 3
+end)"));
+    CHECK(parse_fails(R"(fun main() -> uint8
+    mut bool a = true;
+    mut bool b = false;
+    if a and b or a
+        a = false;
+    end
+    0
+end)"));
+}
