@@ -176,11 +176,11 @@ bool LoweringContext::eval_compare(const Expression& expression,
         return true;
     }
 
-void LoweringContext::extract_lsb_halve(std::size_t value_cell,
-                                        std::size_t bit_cell) {
-    // Consume `value_cell` one at a time: toggle `bit_cell` each step; when the
-    // toggle returns to 0 a pair is complete and the half-quotient advances.
-    // Scratch: work1 (quotient), work2 / zero_probe / secondary_arm (helpers).
+void LoweringContext::take_lowest_bit_and_halve(std::size_t value_cell,
+                                                std::size_t bit_cell) {
+    // Count `value_cell` down by ones while toggling `bit_cell`; every second
+    // tick advances work1 (the half). Ends with LSB in bit_cell and value/2 in
+    // value_cell. Scratch: work1, zero_probe, secondary_arm.
     set_immediate(bit_cell, 0);
     set_immediate(tape.work1, 0);
     go_to(value_cell);
@@ -199,6 +199,59 @@ void LoweringContext::extract_lsb_halve(std::size_t value_cell,
     go_to(value_cell);
     loop_close();
     copy_cell(tape.work1, value_cell);
+}
+
+bool LoweringContext::combine_bitwise_bits(ExpressionKind kind) {
+    // Left bit in index_flag, right bit in work0; leave combined 0/1 in work0.
+    switch (kind) {
+        case ExpressionKind::BitAnd: {
+            // work0 = index_flag ? work0 : 0
+            set_immediate(tape.secondary_arm, 0);
+            go_to(tape.index_flag);
+            loop_open();
+            clear();
+            copy_cell(tape.work0, tape.secondary_arm);
+            go_to(tape.index_flag);
+            loop_close();
+            copy_cell(tape.secondary_arm, tape.work0);
+            return true;
+        }
+        case ExpressionKind::BitOr: {
+            // work0 = index_flag | work0
+            copy_cell(tape.index_flag, tape.secondary_arm);
+            go_to(tape.work0);
+            loop_open();
+            clear();
+            set_immediate(tape.secondary_arm, 1);
+            go_to(tape.work0);
+            loop_close();
+            copy_cell(tape.secondary_arm, tape.work0);
+            return true;
+        }
+        case ExpressionKind::BitXor: {
+            // work0 = index_flag XOR work0
+            copy_cell(tape.index_flag, tape.secondary_arm);
+            go_to(tape.work0);
+            loop_open();
+            clear();
+            invert_bool(tape.secondary_arm);
+            go_to(tape.work0);
+            loop_close();
+            copy_cell(tape.secondary_arm, tape.work0);
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+
+void LoweringContext::add_bit_weight_if_set(std::size_t weight_cell) {
+    go_to(tape.work0);
+    loop_open();
+    clear();
+    add_cell(weight_cell, tape.bit_acc);
+    go_to(tape.work0);
+    loop_close();
 }
 
 [[nodiscard]] bool LoweringContext::eval_bitwise(const Expression& expression,
@@ -228,9 +281,7 @@ void LoweringContext::extract_lsb_halve(std::size_t value_cell,
         return true;
     }
 
-    // Always accumulate in bit_acc so dest may safely be work0 / zero_probe / etc.
-    // Working copies in arith_*; bit-weight in division_latch.
-    // Per bit: left → index_flag, right → work0, combined → work0.
+    // Rebuild the byte bit-by-bit into bit_acc (safe if dest aliases scratches).
     if (!eval_into(left, tape.bit_acc)) {
         return false;
     }
@@ -239,64 +290,16 @@ void LoweringContext::extract_lsb_halve(std::size_t value_cell,
         return false;
     }
     set_immediate(tape.bit_acc, 0);
-    set_immediate(tape.division_latch, 1);
 
     for (int bit = 0; bit < 8; ++bit) {
-        extract_lsb_halve(tape.arith_counter, tape.index_flag);
-        extract_lsb_halve(tape.arith_operand, tape.work0);
-
-        switch (expression.kind) {
-            case ExpressionKind::BitAnd: {
-                // work0 = index_flag ? work0 : 0
-                set_immediate(tape.secondary_arm, 0);
-                go_to(tape.index_flag);
-                loop_open();
-                clear();
-                copy_cell(tape.work0, tape.secondary_arm);
-                go_to(tape.index_flag);
-                loop_close();
-                copy_cell(tape.secondary_arm, tape.work0);
-                break;
-            }
-            case ExpressionKind::BitOr: {
-                // secondary_arm = index_flag | work0
-                copy_cell(tape.index_flag, tape.secondary_arm);
-                go_to(tape.work0);
-                loop_open();
-                clear();
-                set_immediate(tape.secondary_arm, 1);
-                go_to(tape.work0);
-                loop_close();
-                copy_cell(tape.secondary_arm, tape.work0);
-                break;
-            }
-            case ExpressionKind::BitXor: {
-                // work0 = index_flag XOR work0
-                copy_cell(tape.index_flag, tape.secondary_arm);
-                go_to(tape.work0);
-                loop_open();
-                clear();
-                invert_bool(tape.secondary_arm);
-                go_to(tape.work0);
-                loop_close();
-                copy_cell(tape.secondary_arm, tape.work0);
-                break;
-            }
-            default:
-                return false;
+        take_lowest_bit_and_halve(tape.arith_counter, tape.index_flag);
+        take_lowest_bit_and_halve(tape.arith_operand, tape.work0);
+        if (!combine_bitwise_bits(expression.kind)) {
+            return false;
         }
-
-        // if combined bit: bit_acc += power
-        go_to(tape.work0);
-        loop_open();
-        clear();
-        add_cell(tape.division_latch, tape.bit_acc);
-        go_to(tape.work0);
-        loop_close();
-
-        // power *= 2 (uint8 wrap after the last bit is unused)
-        copy_cell(tape.division_latch, tape.work0);
-        add_cell(tape.work0, tape.division_latch);
+        set_immediate(tape.division_latch,
+                      static_cast<std::uint8_t>(1u << bit));
+        add_bit_weight_if_set(tape.division_latch);
     }
 
     copy_cell(tape.bit_acc, dest_cell);

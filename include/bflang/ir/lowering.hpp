@@ -39,7 +39,7 @@ struct TapeLayout {
     std::size_t work2 = 0;           ///< General temp (is_zero / invert_bool, …).
     std::size_t arith_counter = 0;   ///< Mul loop count / div remainder / bitwise left copy.
     std::size_t arith_operand = 0;   ///< Mul factor / div divisor / bitwise right copy.
-    std::size_t division_latch = 0;  ///< Div outer loop / bitwise bit-weight (power of two).
+    std::size_t division_latch = 0;  ///< Div outer loop; bitwise current bit weight (`1 << bit`).
     std::size_t bit_acc = 0;         ///< Bitwise `&` `|` `^` accumulator (avoids scratch aliases).
     std::size_t condition_cell = 0;  ///< if/while/for condition (0/1).
     std::size_t secondary_arm = 0;   ///< Else / short-circuit / compare / bitwise arm.
@@ -100,8 +100,12 @@ struct LoweringContext {
                                 std::size_t dest_cell);
     [[nodiscard]] bool eval_div_or_mod(const Expression& expression,
                                        std::size_t dest_cell, bool modulo);
-    /// Leaves LSB of `value_cell` in `bit_cell`; replaces `value_cell` with value/2.
-    void extract_lsb_halve(std::size_t value_cell, std::size_t bit_cell);
+    /// BF stand-in for `bit = value & 1; value >>= 1`. Uses work1 / zero_probe / secondary_arm.
+    void take_lowest_bit_and_halve(std::size_t value_cell, std::size_t bit_cell);
+    /// Combine left bit (`index_flag`) with right bit (`work0`) into `work0` (0/1).
+    [[nodiscard]] bool combine_bitwise_bits(ExpressionKind kind);
+    /// If `work0` is set, clear it and add `weight_cell` into `bit_acc`.
+    void add_bit_weight_if_set(std::size_t weight_cell);
     [[nodiscard]] bool eval_bitwise(const Expression& expression,
                                     std::size_t dest_cell);
     [[nodiscard]] bool eval_and(const Expression& expression,

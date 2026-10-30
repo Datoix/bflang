@@ -30,7 +30,7 @@ and `emit`.
 | `copy_temp` | temporary for CopyCell/AddCell expanders only |
 | `work0`…`work2` | general expression temps |
 | `arith_counter` / `arith_operand` | mul/div working cells; bitwise left/right copies |
-| `division_latch` | outer latch for div/mod; bitwise bit-weight |
+| `division_latch` | outer latch for div/mod; bitwise weight `1 << bit` |
 | `bit_acc` | bitwise `&` `|` `^` accumulator |
 | `condition_cell` | if/while/for condition (0/1) |
 | `secondary_arm` | else arm, short-circuit arm, compare internals |
