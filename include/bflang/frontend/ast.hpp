@@ -35,6 +35,7 @@ enum class ExpressionKind {
     ShiftLeft,     ///< Binary `left << right` (uint8 logical).
     ShiftRight,    ///< Binary `left >> right` (uint8 logical).
     Negate,        ///< Unary `-right`.
+    BitNot,        ///< Unary `~right` (uint8 ones' complement).
     And,           ///< Short-circuit `left and right` (conditions).
     Or,            ///< Short-circuit `left or right` (conditions).
     Not,           ///< Unary `not right` (conditions; bool invert).

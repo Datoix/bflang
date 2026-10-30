@@ -539,6 +539,26 @@ end)") == 255);
 end)") == 10);
 }
 
+TEST_CASE("codegen bitwise complement results", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    ~0
+end)") == 255);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    ~15
+end)") == 240);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    ~~42
+end)") == 42);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 x = 1;
+    ~x
+end)") == 254);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 x = 12;
+    ~(x & 15)
+end)") == 243);
+}
+
 TEST_CASE("codegen shift left and right results", "[codegen]") {
     CHECK(run_main_literal(R"(fun main() -> uint8
     1 << 3

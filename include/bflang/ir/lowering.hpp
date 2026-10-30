@@ -117,6 +117,9 @@ struct LoweringContext {
     void shift_right_one(std::size_t value_cell);
     [[nodiscard]] bool eval_shift(const Expression& expression,
                                   std::size_t dest_cell);
+    /// Ones' complement into `dest_cell` (`255 - value`); literal fold when possible.
+    [[nodiscard]] bool eval_bit_not(const Expression& expression,
+                                    std::size_t dest_cell);
     [[nodiscard]] bool eval_and(const Expression& expression,
                                 std::size_t dest_cell);
     [[nodiscard]] bool eval_or(const Expression& expression,

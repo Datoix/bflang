@@ -41,7 +41,7 @@ constexpr std::array<std::pair<std::string_view, TokenKind>, 19> kKeywords{{
 }
 
 /// One-character tokens with no lookahead (not `=`, `!`, or `-`).
-constexpr std::array<std::pair<char, TokenKind>, 13> kSingleCharTokens{{
+constexpr std::array<std::pair<char, TokenKind>, 14> kSingleCharTokens{{
     {'(', TokenKind::LParen},
     {')', TokenKind::RParen},
     {'[', TokenKind::LBracket},
@@ -55,6 +55,7 @@ constexpr std::array<std::pair<char, TokenKind>, 13> kSingleCharTokens{{
     {'&', TokenKind::Ampersand},
     {'|', TokenKind::Pipe},
     {'^', TokenKind::Caret},
+    {'~', TokenKind::Tilde},
 }};
 
 [[nodiscard]] const TokenKind* single_char_token(char ch) {

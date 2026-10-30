@@ -239,6 +239,16 @@ std::optional<Expression> Parser::parse_primary() {
             .right = std::make_unique<Expression>(std::move(*operand)),
         };
     }
+    if (match(TokenKind::Tilde)) {
+        auto operand = parse_primary();
+        if (!operand) {
+            return std::nullopt;
+        }
+        return Expression{
+            .kind = ExpressionKind::BitNot,
+            .right = std::make_unique<Expression>(std::move(*operand)),
+        };
+    }
     if (check(TokenKind::Uint8Literal)) {
         const Token& lit = advance();
         unsigned value = 0;

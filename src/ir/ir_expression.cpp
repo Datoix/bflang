@@ -371,6 +371,26 @@ bool LoweringContext::eval_shift(const Expression& expression,
     return true;
 }
 
+bool LoweringContext::eval_bit_not(const Expression& expression,
+                                   std::size_t dest_cell) {
+    const Expression& operand = *expression.right;
+    if (is_byte_literal(operand.kind)) {
+        set_immediate(dest_cell,
+                      static_cast<std::uint8_t>(~operand.uint8_value));
+        return true;
+    }
+    if (!eval_into(operand, dest_cell)) {
+        return false;
+    }
+    // dest = 255 - dest (uint8 ones' complement). Park operand in work1 first —
+    // dest may be work0.
+    copy_cell(dest_cell, tape.work1);
+    set_immediate(tape.work0, 255);
+    subtract_into(tape.work1, tape.work0);
+    copy_cell(tape.work0, dest_cell);
+    return true;
+}
+
 [[nodiscard]] bool LoweringContext::eval_and(const Expression& expression,
                                 std::size_t dest_cell) {
         if (!eval_into(*expression.left, dest_cell)) {
@@ -537,6 +557,7 @@ bool LoweringContext::expression_ok(const Expression& expression) {
                              "array literal not allowed here");
             return false;
         case ExpressionKind::Negate:
+        case ExpressionKind::BitNot:
         case ExpressionKind::Not:
             return expression.right && expression_ok(*expression.right);
         case ExpressionKind::Add:
@@ -614,6 +635,8 @@ bool LoweringContext::eval_into(const Expression& expression, std::size_t dest_c
             invert_bool(dest_cell);
             return true;
         }
+        case ExpressionKind::BitNot:
+            return eval_bit_not(expression, dest_cell);
         case ExpressionKind::Add:
             return eval_add_or_sub(expression, dest_cell, false);
         case ExpressionKind::Sub:

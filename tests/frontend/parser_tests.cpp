@@ -409,6 +409,25 @@ end)");
           bflang::ExpressionKind::BitXor);
 }
 
+TEST_CASE("parser accepts bitwise complement", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut uint8 x = ~0;
+    x = ~~x;
+    x = ~(x & 15);
+    x
+end)");
+    CHECK(ast->functions[0].statements[0].expression.kind ==
+          bflang::ExpressionKind::BitNot);
+    CHECK(ast->functions[0].statements[1].expression.kind ==
+          bflang::ExpressionKind::BitNot);
+    CHECK(ast->functions[0].statements[1].expression.right->kind ==
+          bflang::ExpressionKind::BitNot);
+    CHECK(ast->functions[0].statements[2].expression.kind ==
+          bflang::ExpressionKind::BitNot);
+    CHECK(ast->functions[0].statements[2].expression.right->kind ==
+          bflang::ExpressionKind::BitAnd);
+}
+
 TEST_CASE("parser accepts shifts with parentheses nesting",
           "[frontend][parser]") {
     const auto ast = parse_ok(R"(fun main() -> uint8

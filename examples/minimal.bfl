@@ -35,6 +35,8 @@ fun main() -> uint8
     acc = acc ^ 0;
     // shifts round-trip (keep value 4)
     acc = (acc << 1) >> 1;
+    // bitwise complement round-trip
+    acc = ~~acc;
     print acc + '0';
     print '\n';
     while i < 1

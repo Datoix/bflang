@@ -182,7 +182,8 @@ void LoweringContext::less_than_into(std::size_t a_cell, std::size_t b_cell,
 [[nodiscard]] bool LoweringContext::is_uint8_operand(const Expression& expression) {
         if (is_byte_literal(expression.kind) ||
             expression.kind == ExpressionKind::Index ||
-            expression.kind == ExpressionKind::Negate) {
+            expression.kind == ExpressionKind::Negate ||
+            expression.kind == ExpressionKind::BitNot) {
             return true;
         }
         if (expression.kind == ExpressionKind::Variable) {

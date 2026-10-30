@@ -60,6 +60,7 @@ enum class TokenKind {
     Ampersand,  ///< Bitwise `&`.
     Pipe,       ///< Bitwise `|`.
     Caret,      ///< Bitwise `^`.
+    Tilde,      ///< Bitwise unary `~`.
 };
 
 struct Token {
