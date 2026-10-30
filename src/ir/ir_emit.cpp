@@ -1,0 +1,210 @@
+/// @file ir_emit.cpp
+#include "bflang/ir/lowering.hpp"
+
+#include <functional>
+#include <utility>
+
+namespace bflang {
+
+bool is_byte_literal(ExpressionKind kind) {
+    return kind == ExpressionKind::Uint8Literal ||
+           kind == ExpressionKind::CharLiteral;
+}
+
+void LoweringContext::emit(IrInstruction instruction) {
+        module.instructions.push_back(instruction);
+    }
+
+void LoweringContext::go_to(std::size_t cell) {
+        emit(IrInstruction{IrInstructionKind::GoToCell, cell, 0, 0});
+    }
+
+void LoweringContext::clear() {
+        emit(IrInstruction{IrInstructionKind::ClearCell, 0, 0, 0});
+    }
+
+void LoweringContext::add_immediate(std::uint8_t value) {
+        if (value != 0) {
+            emit(IrInstruction{IrInstructionKind::AddImmediate, 0, 0, value});
+        }
+    }
+
+void LoweringContext::sub_immediate(std::uint8_t value) {
+        if (value != 0) {
+            emit(IrInstruction{IrInstructionKind::SubImmediate, 0, 0, value});
+        }
+    }
+
+void LoweringContext::set_immediate(std::size_t cell, std::uint8_t value) {
+        go_to(cell);
+        clear();
+        add_immediate(value);
+    }
+
+void LoweringContext::copy_cell(std::size_t from, std::size_t to) {
+        if (from != to) {
+            emit(IrInstruction{IrInstructionKind::CopyCell, from, to, 0});
+        }
+    }
+
+void LoweringContext::add_cell(std::size_t from, std::size_t to) {
+        emit(IrInstruction{IrInstructionKind::AddCell, from, to, 0});
+    }
+
+void LoweringContext::loop_open() { emit(IrInstruction{IrInstructionKind::LoopOpen, 0, 0, 0}); }
+
+void LoweringContext::loop_close() {
+        emit(IrInstruction{IrInstructionKind::LoopClose, 0, 0, 0});
+    }
+
+void LoweringContext::subtract_into(std::size_t amount_cell, std::size_t target) {
+        go_to(amount_cell);
+        loop_open();
+        sub_immediate(1);
+        go_to(target);
+        sub_immediate(1);
+        go_to(amount_cell);
+        loop_close();
+    }
+
+void LoweringContext::is_zero_into(std::size_t cell, std::size_t dest) {
+        set_immediate(tape.work2, 1);
+        go_to(cell);
+        loop_open();
+        set_immediate(tape.work2, 0);
+        go_to(cell);
+        clear();
+        loop_close();
+        copy_cell(tape.work2, dest);
+    }
+
+void LoweringContext::invert_bool(std::size_t cell) {
+        set_immediate(tape.work2, 1);
+        go_to(cell);
+        loop_open();
+        set_immediate(tape.work2, 0);
+        go_to(cell);
+        clear();
+        loop_close();
+        copy_cell(tape.work2, cell);
+    }
+
+[[nodiscard]] bool LoweringContext::load_uint8(const Expression& expression,
+                                  std::size_t dest) {
+        if (is_byte_literal(expression.kind)) {
+            set_immediate(dest, expression.uint8_value);
+            return true;
+        }
+        return eval_into(expression, dest);
+    }
+
+[[nodiscard]] std::size_t LoweringContext::arith_dest_cell(std::size_t preferred) const {
+        if (preferred == tape.copy_temp || preferred == tape.arith_counter ||
+            preferred == tape.arith_operand || preferred == tape.division_latch) {
+            return tape.condition_cell;
+        }
+        return preferred;
+    }
+
+void LoweringContext::emit_division_iteration(std::size_t quot_cell) {
+        // rem_lt_div = (tape.arith_counter < tape.arith_operand); less_than_into destroys its inputs.
+        copy_cell(tape.arith_counter, tape.work0);
+        copy_cell(tape.arith_operand, tape.work1);
+        less_than_into(tape.work0, tape.work1, tape.zero_probe);
+
+        // if (rem < div) stop; else rem -= div, ++quot
+        set_immediate(tape.index_flag, 1);
+
+        go_to(tape.zero_probe);
+        loop_open();
+        clear();
+        set_immediate(tape.index_flag, 0);
+        set_immediate(tape.division_latch, 0);
+        go_to(tape.zero_probe);
+        loop_close();
+
+        go_to(tape.index_flag);
+        loop_open();
+        clear();
+        copy_cell(tape.arith_operand, tape.work1);
+        subtract_into(tape.work1, tape.arith_counter);
+        go_to(quot_cell);
+        add_immediate(1);
+        go_to(tape.index_flag);
+        loop_close();
+    }
+
+void LoweringContext::less_than_into(std::size_t a_cell, std::size_t b_cell,
+                        std::size_t dest) {
+        set_immediate(dest, 0);
+        go_to(b_cell);
+        loop_open();
+        copy_cell(a_cell, tape.zero_probe);
+        is_zero_into(tape.zero_probe, tape.work2);
+
+        set_immediate(tape.secondary_arm, 1);
+        go_to(tape.work2);
+        loop_open();
+        set_immediate(tape.secondary_arm, 0);
+        set_immediate(dest, 1);
+        go_to(b_cell);
+        clear();
+        go_to(tape.work2);
+        clear();
+        loop_close();
+
+        go_to(tape.secondary_arm);
+        loop_open();
+        go_to(a_cell);
+        sub_immediate(1);
+        go_to(b_cell);
+        sub_immediate(1);
+        go_to(tape.secondary_arm);
+        clear();
+        loop_close();
+
+        go_to(b_cell);
+        loop_close();
+    }
+
+[[nodiscard]] std::optional<LocalBinding> LoweringContext::lookup_binding(
+        const std::string& name) {
+        const auto it = locals.find(name);
+        if (it == locals.end()) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "unknown variable");
+            return std::nullopt;
+        }
+        return it->second;
+    }
+
+[[nodiscard]] bool LoweringContext::is_uint8_operand(const Expression& expression) {
+        if (is_byte_literal(expression.kind) ||
+            expression.kind == ExpressionKind::Index ||
+            expression.kind == ExpressionKind::Negate) {
+            return true;
+        }
+        if (expression.kind == ExpressionKind::Variable) {
+            const auto it = locals.find(expression.name);
+            return it != locals.end() && !it->second.is_array &&
+                   it->second.type == TypeName::Uint8;
+        }
+        if (expression.kind == ExpressionKind::Call) {
+            const auto it = functions.find(expression.name);
+            return it != functions.end() &&
+                   it->second->return_type == TypeName::Uint8;
+        }
+        if (expression.kind == ExpressionKind::Add ||
+            expression.kind == ExpressionKind::Sub ||
+            expression.kind == ExpressionKind::Mul ||
+            expression.kind == ExpressionKind::Div ||
+            expression.kind == ExpressionKind::Mod) {
+            return expression.left && expression.right &&
+                   is_uint8_operand(*expression.left) &&
+                   is_uint8_operand(*expression.right);
+        }
+        return false;
+    }
+
+
+}  // namespace bflang

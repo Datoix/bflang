@@ -3,6 +3,11 @@ add_library(bflang
     frontend/lexer.cpp
     frontend/parser.cpp
     ir/ir.cpp
+    ir/ir_emit.cpp
+    ir/ir_expression.cpp
+    ir/ir_statement.cpp
+    ir/ir_call.cpp
+    ir/ir_plan.cpp
     codegen/brainfuck.cpp
     compile.cpp
     bf/interpreter.cpp

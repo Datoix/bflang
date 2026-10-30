@@ -5,6 +5,7 @@ add_executable(bflang_tests
     bf/interpreter_tests.cpp
     frontend/lexer_tests.cpp
     frontend/parser_tests.cpp
+    ir/ir_format_tests.cpp
     codegen/literal_main_tests.cpp
 )
 
