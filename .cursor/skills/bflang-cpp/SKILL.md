@@ -99,7 +99,8 @@ Do not use free-form subjects like `update stuff` or `Init`. Subject ≤ ~72 cha
 ## Pull requests
 
 Draft titles/bodies with [`pull-requests`](../pull-requests/SKILL.md). Prefer
-branch names `feat/…`. Do not push or `gh pr create` until the user asks.
+`feat/…` for single features and `merge/…` when combining several. Do not push
+or `gh pr create` until the user asks.
 
 ## Build targets
 
