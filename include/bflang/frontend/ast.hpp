@@ -29,6 +29,9 @@ enum class ExpressionKind {
     Mul,           ///< Binary `left * right` (uint8 wrap).
     Div,           ///< Binary `left / right` (uint8).
     Mod,           ///< Binary `left % right` (uint8).
+    BitAnd,        ///< Binary `left & right` (uint8 bits).
+    BitOr,         ///< Binary `left | right` (uint8 bits).
+    BitXor,        ///< Binary `left ^ right` (uint8 bits).
     Negate,        ///< Unary `-right`.
     And,           ///< Short-circuit `left and right` (conditions).
     Or,            ///< Short-circuit `left or right` (conditions).

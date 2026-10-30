@@ -53,6 +53,9 @@ enum class TokenKind {
     Star,
     Slash,
     Percent,
+    Ampersand,  ///< Bitwise `&`.
+    Pipe,       ///< Bitwise `|`.
+    Caret,      ///< Bitwise `^`.
 };
 
 struct Token {

@@ -366,6 +366,23 @@ end)");
           bflang::ExpressionKind::Mod);
 }
 
+TEST_CASE("parser accepts bitwise and or xor", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut uint8 x = 12 & 10;
+    x = x | 1;
+    x = (x ^ 3) & 15;
+    x
+end)");
+    CHECK(ast->functions[0].statements[0].expression.kind ==
+          bflang::ExpressionKind::BitAnd);
+    CHECK(ast->functions[0].statements[1].expression.kind ==
+          bflang::ExpressionKind::BitOr);
+    CHECK(ast->functions[0].statements[2].expression.kind ==
+          bflang::ExpressionKind::BitAnd);
+    CHECK(ast->functions[0].statements[2].expression.left->kind ==
+          bflang::ExpressionKind::BitXor);
+}
+
 TEST_CASE("parser accepts and or with parentheses", "[frontend][parser]") {
     const auto ast = parse_ok(R"(fun main() -> uint8
     mut bool a = true;
@@ -392,6 +409,9 @@ TEST_CASE("parser rejects chained operators without parentheses",
 end)"));
     CHECK(parse_fails(R"(fun main() -> uint8
     1 + 2 * 3
+end)"));
+    CHECK(parse_fails(R"(fun main() -> uint8
+    1 & 2 | 3
 end)"));
     CHECK(parse_fails(R"(fun main() -> uint8
     mut bool a = true;

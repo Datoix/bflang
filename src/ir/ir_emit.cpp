@@ -100,7 +100,8 @@ void LoweringContext::invert_bool(std::size_t cell) {
 
 [[nodiscard]] std::size_t LoweringContext::arith_dest_cell(std::size_t preferred) const {
         if (preferred == tape.copy_temp || preferred == tape.arith_counter ||
-            preferred == tape.arith_operand || preferred == tape.division_latch) {
+            preferred == tape.arith_operand || preferred == tape.division_latch ||
+            preferred == tape.bit_acc) {
             return tape.condition_cell;
         }
         return preferred;
@@ -198,7 +199,10 @@ void LoweringContext::less_than_into(std::size_t a_cell, std::size_t b_cell,
             expression.kind == ExpressionKind::Sub ||
             expression.kind == ExpressionKind::Mul ||
             expression.kind == ExpressionKind::Div ||
-            expression.kind == ExpressionKind::Mod) {
+            expression.kind == ExpressionKind::Mod ||
+            expression.kind == ExpressionKind::BitAnd ||
+            expression.kind == ExpressionKind::BitOr ||
+            expression.kind == ExpressionKind::BitXor) {
             return expression.left && expression.right &&
                    is_uint8_operand(*expression.left) &&
                    is_uint8_operand(*expression.right);

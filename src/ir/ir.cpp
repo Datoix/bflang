@@ -75,11 +75,12 @@ std::optional<IrModule> lower_to_ir(const Program& program,
     tape.arith_counter = scratch_base + 4;
     tape.arith_operand = scratch_base + 5;
     tape.division_latch = scratch_base + 6;
-    tape.condition_cell = scratch_base + 7;
-    tape.secondary_arm = scratch_base + 8;
-    tape.zero_probe = scratch_base + 9;
-    tape.break_flag = scratch_base + 10;
-    tape.index_flag = scratch_base + 11;
+    tape.bit_acc = scratch_base + 7;
+    tape.condition_cell = scratch_base + 8;
+    tape.secondary_arm = scratch_base + 9;
+    tape.zero_probe = scratch_base + 10;
+    tape.break_flag = scratch_base + 11;
+    tape.index_flag = scratch_base + 12;
 
     LoweringContext lowering{diagnostics, program, std::move(functions), {}, {}, {}};
     lowering.locals = planned;

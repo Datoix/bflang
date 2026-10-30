@@ -37,14 +37,15 @@ struct TapeLayout {
     std::size_t work0 = 0;           ///< General temp (add RHS, compare operand, …).
     std::size_t work1 = 0;           ///< General temp (compare RHS, div copy, …).
     std::size_t work2 = 0;           ///< General temp (is_zero / invert_bool, …).
-    std::size_t arith_counter = 0;   ///< Mul loop count / div remainder.
-    std::size_t arith_operand = 0;   ///< Mul factor / div divisor.
-    std::size_t division_latch = 0;  ///< Div outer loop (`less_than_into` uses secondary_arm).
+    std::size_t arith_counter = 0;   ///< Mul loop count / div remainder / bitwise left copy.
+    std::size_t arith_operand = 0;   ///< Mul factor / div divisor / bitwise right copy.
+    std::size_t division_latch = 0;  ///< Div outer loop / bitwise bit-weight (power of two).
+    std::size_t bit_acc = 0;         ///< Bitwise `&` `|` `^` accumulator (avoids scratch aliases).
     std::size_t condition_cell = 0;  ///< if/while/for condition (0/1).
-    std::size_t secondary_arm = 0;   ///< Else / short-circuit / compare internal arm.
+    std::size_t secondary_arm = 0;   ///< Else / short-circuit / compare / bitwise arm.
     std::size_t zero_probe = 0;      ///< Disposable copy for zero-tests.
     std::size_t break_flag = 0;      ///< Set by break; loop recheck clears condition.
-    std::size_t index_flag = 0;      ///< Match flag in variable-index scan.
+    std::size_t index_flag = 0;      ///< Match flag in variable-index scan / bitwise left bit.
 };
 
 /// One AST → IR run: shared tape, one instruction stream, inlined calls.
@@ -97,6 +98,10 @@ struct LoweringContext {
                                 std::size_t dest_cell);
     [[nodiscard]] bool eval_div_or_mod(const Expression& expression,
                                        std::size_t dest_cell, bool modulo);
+    /// Leaves LSB of `value_cell` in `bit_cell`; replaces `value_cell` with value/2.
+    void extract_lsb_halve(std::size_t value_cell, std::size_t bit_cell);
+    [[nodiscard]] bool eval_bitwise(const Expression& expression,
+                                    std::size_t dest_cell);
     [[nodiscard]] bool eval_and(const Expression& expression,
                                 std::size_t dest_cell);
     [[nodiscard]] bool eval_or(const Expression& expression,
