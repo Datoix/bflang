@@ -53,7 +53,7 @@ Print       := "print" Expression ";"
 Read        := "read" Ident ";"
 Break       := "break" ";"
 Condition   := BoolAtom [ ( "and" | "or" ) BoolAtom ]
-BoolAtom    := Comparison | BoolPrimary | "(" Condition ")"
+BoolAtom    := "not" BoolAtom | Comparison | BoolPrimary | "(" Condition ")"
 Comparison  := Primary ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Primary
 Expression  := Unary [ ( "+" | "-" | "*" | "/" | "%" ) Unary ]
 Unary       := "-" Unary | Primary
@@ -75,11 +75,12 @@ CharBody    := plain char | "\" ( "n" | "t" | "r" | "\" | "'" | "0" )
 - Arithmetic: `+`, `-`, `*`, `/`, `%`, unary `-` (uint8 wrap). At most one binary operator per expression; nest with `(…)`.
 - Literal divisor `0` in `/` or `%` is a compile error. Runtime divisor `0` is undefined.
 - `and` / `or` are short-circuit, conditions only. At most one `and`/`or` per condition; nest with `(…)`.
+- `not` inverts a bool condition atom (true↔false / 0↔1). Conditions only; binds tighter than `and`/`or` (`not a and b` → `(not a) and b`). Nest with `(…)`.
 - `print` emits one stdout byte from the expression value (BF `.`).
 - `read` stores one stdin byte into an existing `mut uint8` (BF `,`; EOF → 0).
 - Multiple functions allowed. Array params are shared (`mut uint8[N]` to write elements). Calls are inlined; recursion is rejected. Scalar args are copied into the callee frame.
 - Void helpers omit a trailing result expression; void calls are statements only (`foo();`).
-- Ordering compares require uint8 operands. Bool conditions use a bool primary, comparison, or `and`/`or`.
+- Ordering compares require uint8 operands. Bool conditions use a bool primary, comparison, `not`, or `and`/`or`.
 - `break;` exits the nearest `while` / `for`.
 - No `then` keyword; each `if` / `while` / `for` closes with its own `end`.
 - `//` line comments are skipped by the lexer.
@@ -96,4 +97,4 @@ Compiler IR (AST → tape ops): see [`ir.md`](ir.md).
 
 ### Not yet
 
-bitwise ops, `not`, `continue`, recursion / call stack, index width for `N` > 256 ergonomics, structs, modules, string literals, `char` type keyword.
+bitwise ops, `continue`, recursion / call stack, index width for `N` > 256 ergonomics, structs, modules, string literals, `char` type keyword.
