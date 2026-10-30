@@ -143,3 +143,10 @@ TEST_CASE("lexer tokenizes and or not and arithmetic ops", "[frontend][lexer]") 
     CHECK(tokens[4].kind == bflang::TokenKind::Slash);
     CHECK(tokens[5].kind == bflang::TokenKind::Percent);
 }
+
+TEST_CASE("lexer tokenizes bitwise ops", "[frontend][lexer]") {
+    const auto tokens = lex("& | ^");
+    CHECK(tokens[0].kind == bflang::TokenKind::Ampersand);
+    CHECK(tokens[1].kind == bflang::TokenKind::Pipe);
+    CHECK(tokens[2].kind == bflang::TokenKind::Caret);
+}

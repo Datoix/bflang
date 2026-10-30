@@ -200,7 +200,8 @@ std::optional<Expression> Parser::parse_array_literal() {
 
 bool Parser::check_arith_op() const {
     return check_any({TokenKind::Plus, TokenKind::Minus, TokenKind::Star,
-                      TokenKind::Slash, TokenKind::Percent});
+                      TokenKind::Slash, TokenKind::Percent, TokenKind::Ampersand,
+                      TokenKind::Pipe, TokenKind::Caret});
 }
 
 bool Parser::check_condition_op() const {
@@ -365,6 +366,12 @@ std::optional<Expression> Parser::parse_expression() {
         kind = ExpressionKind::Div;
     } else if (match(TokenKind::Percent)) {
         kind = ExpressionKind::Mod;
+    } else if (match(TokenKind::Ampersand)) {
+        kind = ExpressionKind::BitAnd;
+    } else if (match(TokenKind::Pipe)) {
+        kind = ExpressionKind::BitOr;
+    } else if (match(TokenKind::Caret)) {
+        kind = ExpressionKind::BitXor;
     } else {
         return left;
     }

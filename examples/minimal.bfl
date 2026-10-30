@@ -30,6 +30,9 @@ fun main() -> uint8
     // * / % and parenthesized nesting
     acc = (acc * 4) / 2;
     acc = acc % 5;
+    // bitwise & | ^ (keep value 4)
+    acc = (acc & 7) | 0;
+    acc = acc ^ 0;
     print acc + '0';
     print '\n';
     while i < 1

@@ -515,6 +515,30 @@ end)"));
 end)"));
 }
 
+TEST_CASE("codegen bitwise and or xor results", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    12 & 10
+end)") == 8);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    12 | 10
+end)") == 14);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    12 ^ 10
+end)") == 6);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 a = 240;
+    mut uint8 b = 15;
+    (a & b) | (a ^ b)
+end)") == 255);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 x = 7;
+    x = x & 3;
+    x = x | 8;
+    x = x ^ 1;
+    x
+end)") == 10);
+}
+
 TEST_CASE("codegen and or truth table", "[codegen]") {
     CHECK(run_main_literal(R"(fun main() -> uint8
     mut uint8 n = 0;

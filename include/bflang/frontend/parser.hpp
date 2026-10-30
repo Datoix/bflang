@@ -57,7 +57,7 @@ private:
     [[nodiscard]] std::optional<Expression> parse_primary();
     [[nodiscard]] std::optional<Expression> parse_array_literal();
     [[nodiscard]] std::optional<std::size_t> parse_array_length();
-    /// True if another binary arithmetic op follows (needs parentheses).
+    /// True if another binary arithmetic/bitwise op follows (needs parentheses).
     [[nodiscard]] bool check_arith_op() const;
     /// True if `and` / `or` or a comparison op follows (needs parentheses).
     [[nodiscard]] bool check_condition_op() const;
