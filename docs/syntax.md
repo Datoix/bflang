@@ -52,12 +52,14 @@ For         := "for" Declaration Condition ";" AssignmentNoSemi Statement* "end"
 Print       := "print" Expression ";"
 Read        := "read" Ident ";"
 Break       := "break" ";"
-Condition   := Comparison | BoolPrimary
+Condition   := BoolAtom [ ( "and" | "or" ) BoolAtom ]
+BoolAtom    := Comparison | BoolPrimary | "(" Condition ")"
 Comparison  := Primary ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Primary
-Expression  := Primary { ( "+" | "-" ) Primary }
+Expression  := Unary [ ( "+" | "-" | "*" | "/" | "%" ) Unary ]
+Unary       := "-" Unary | Primary
 Primary     := Uint8Literal | CharLiteral | BoolLiteral | ArrayLiteral
              | Ident [ "[" Expression "]" | "(" [ Args ] ")" ]
-             | "-" Primary
+             | "(" Expression ")"
 ArrayLiteral := "[" Expression { "," Expression } "]"
 BoolLiteral := "true" | "false"
 CharLiteral := "'" CharBody "'"
@@ -70,12 +72,14 @@ CharBody    := plain char | "\" ( "n" | "t" | "r" | "\" | "'" | "0" )
 - Index expressions are uint8. Constant index ≥ `N` is a compile error. Variable index requires `N` ≤ 256. Runtime OOB is undefined (BF wrap).
 - Char literals are uint8 byte values (no separate `char` type yet).
 - Escapes: `\n` `\t` `\r` `\\` `\'` `\0`.
-- Arithmetic: `+`, binary `-`, unary `-` (uint8 wrap).
+- Arithmetic: `+`, `-`, `*`, `/`, `%`, unary `-` (uint8 wrap). At most one binary operator per expression; nest with `(…)`.
+- Literal divisor `0` in `/` or `%` is a compile error. Runtime divisor `0` is undefined.
+- `and` / `or` are short-circuit, conditions only. At most one `and`/`or` per condition; nest with `(…)`.
 - `print` emits one stdout byte from the expression value (BF `.`).
 - `read` stores one stdin byte into an existing `mut uint8` (BF `,`; EOF → 0).
 - Multiple functions allowed. Array params are shared (`mut uint8[N]` to write elements). Calls are inlined; recursion is rejected. Scalar args are copied into the callee frame.
 - Void helpers omit a trailing result expression; void calls are statements only (`foo();`).
-- Ordering compares require uint8 operands. Bool conditions use a bool primary or any comparison.
+- Ordering compares require uint8 operands. Bool conditions use a bool primary, comparison, or `and`/`or`.
 - `break;` exits the nearest `while` / `for`.
 - No `then` keyword; each `if` / `while` / `for` closes with its own `end`.
 - `//` line comments are skipped by the lexer.
@@ -90,4 +94,4 @@ cmake --build build
 
 ### Not yet
 
-`and`/`or`, `*`/`/`/`%`, bitwise ops, `continue`, recursion / call stack, index width for `N` > 256 ergonomics, structs, modules, string literals, `char` type keyword.
+bitwise ops, `not`, `continue`, recursion / call stack, index width for `N` > 256 ergonomics, structs, modules, string literals, `char` type keyword.
