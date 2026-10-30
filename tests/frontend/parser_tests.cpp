@@ -409,6 +409,24 @@ end)");
           bflang::ExpressionKind::BitXor);
 }
 
+TEST_CASE("parser accepts shifts with parentheses nesting",
+          "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut uint8 x = 1 << 3;
+    x = x >> 1;
+    x = (x << 2) >> 1;
+    x
+end)");
+    CHECK(ast->functions[0].statements[0].expression.kind ==
+          bflang::ExpressionKind::ShiftLeft);
+    CHECK(ast->functions[0].statements[1].expression.kind ==
+          bflang::ExpressionKind::ShiftRight);
+    CHECK(ast->functions[0].statements[2].expression.kind ==
+          bflang::ExpressionKind::ShiftRight);
+    CHECK(ast->functions[0].statements[2].expression.left->kind ==
+          bflang::ExpressionKind::ShiftLeft);
+}
+
 TEST_CASE("parser accepts and or with parentheses", "[frontend][parser]") {
     const auto ast = parse_ok(R"(fun main() -> uint8
     mut bool a = true;
@@ -464,6 +482,9 @@ end)"));
 end)"));
     CHECK(parse_fails(R"(fun main() -> uint8
     1 & 2 | 3
+end)"));
+    CHECK(parse_fails(R"(fun main() -> uint8
+    1 << 2 >> 1
 end)"));
     CHECK(parse_fails(R"(fun main() -> uint8
     mut bool a = true;

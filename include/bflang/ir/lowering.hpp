@@ -108,6 +108,15 @@ struct LoweringContext {
     void add_bit_weight_if_set(std::size_t weight_cell);
     [[nodiscard]] bool eval_bitwise(const Expression& expression,
                                     std::size_t dest_cell);
+    /// Fold `<<`/`>>` when both sides are byte literals; count ≥ 8 → 0.
+    [[nodiscard]] bool fold_shift_literals(ExpressionKind kind,
+                                           const Expression& left,
+                                           const Expression& right,
+                                           std::size_t dest_cell);
+    void shift_left_one(std::size_t value_cell);
+    void shift_right_one(std::size_t value_cell);
+    [[nodiscard]] bool eval_shift(const Expression& expression,
+                                  std::size_t dest_cell);
     [[nodiscard]] bool eval_and(const Expression& expression,
                                 std::size_t dest_cell);
     [[nodiscard]] bool eval_or(const Expression& expression,

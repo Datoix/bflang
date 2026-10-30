@@ -150,3 +150,13 @@ TEST_CASE("lexer tokenizes bitwise ops", "[frontend][lexer]") {
     CHECK(tokens[1].kind == bflang::TokenKind::Pipe);
     CHECK(tokens[2].kind == bflang::TokenKind::Caret);
 }
+
+TEST_CASE("lexer tokenizes shift ops", "[frontend][lexer]") {
+    const auto tokens = lex("<< >> <= >= < >");
+    CHECK(tokens[0].kind == bflang::TokenKind::LessLess);
+    CHECK(tokens[1].kind == bflang::TokenKind::GreaterGreater);
+    CHECK(tokens[2].kind == bflang::TokenKind::LessEqual);
+    CHECK(tokens[3].kind == bflang::TokenKind::GreaterEqual);
+    CHECK(tokens[4].kind == bflang::TokenKind::Less);
+    CHECK(tokens[5].kind == bflang::TokenKind::Greater);
+}

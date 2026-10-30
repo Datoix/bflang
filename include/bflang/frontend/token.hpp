@@ -47,8 +47,10 @@ enum class TokenKind {
     EqualEqual,
     BangEqual,
     Less,
+    LessLess,     ///< `<<`
     LessEqual,
     Greater,
+    GreaterGreater,  ///< `>>`
     GreaterEqual,
     Plus,
     Minus,

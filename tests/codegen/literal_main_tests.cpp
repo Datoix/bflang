@@ -539,6 +539,26 @@ end)") == 255);
 end)") == 10);
 }
 
+TEST_CASE("codegen shift left and right results", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    1 << 3
+end)") == 8);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    128 >> 1
+end)") == 64);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    1 << 8
+end)") == 0);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    255 >> 8
+end)") == 0);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 x = 3;
+    mut uint8 n = 2;
+    (x << n) >> 1
+end)") == 6);
+}
+
 TEST_CASE("codegen and or truth table", "[codegen]") {
     CHECK(run_main_literal(R"(fun main() -> uint8
     mut uint8 n = 0;

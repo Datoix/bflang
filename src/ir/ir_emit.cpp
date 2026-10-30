@@ -202,7 +202,9 @@ void LoweringContext::less_than_into(std::size_t a_cell, std::size_t b_cell,
             expression.kind == ExpressionKind::Mod ||
             expression.kind == ExpressionKind::BitAnd ||
             expression.kind == ExpressionKind::BitOr ||
-            expression.kind == ExpressionKind::BitXor) {
+            expression.kind == ExpressionKind::BitXor ||
+            expression.kind == ExpressionKind::ShiftLeft ||
+            expression.kind == ExpressionKind::ShiftRight) {
             return expression.left && expression.right &&
                    is_uint8_operand(*expression.left) &&
                    is_uint8_operand(*expression.right);

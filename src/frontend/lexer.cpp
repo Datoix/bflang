@@ -264,7 +264,10 @@ std::vector<Token> Lexer::tokenize() {
         }
         if (ch == '<') {
             advance();
-            if (peek() == '=') {
+            if (peek() == '<') {
+                advance();
+                tokens.push_back(make(TokenKind::LessLess, begin));
+            } else if (peek() == '=') {
                 advance();
                 tokens.push_back(make(TokenKind::LessEqual, begin));
             } else {
@@ -274,7 +277,10 @@ std::vector<Token> Lexer::tokenize() {
         }
         if (ch == '>') {
             advance();
-            if (peek() == '=') {
+            if (peek() == '>') {
+                advance();
+                tokens.push_back(make(TokenKind::GreaterGreater, begin));
+            } else if (peek() == '=') {
                 advance();
                 tokens.push_back(make(TokenKind::GreaterEqual, begin));
             } else {

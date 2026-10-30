@@ -201,7 +201,8 @@ std::optional<Expression> Parser::parse_array_literal() {
 bool Parser::check_arith_op() const {
     return check_any({TokenKind::Plus, TokenKind::Minus, TokenKind::Star,
                       TokenKind::Slash, TokenKind::Percent, TokenKind::Ampersand,
-                      TokenKind::Pipe, TokenKind::Caret});
+                      TokenKind::Pipe, TokenKind::Caret, TokenKind::LessLess,
+                      TokenKind::GreaterGreater});
 }
 
 bool Parser::check_condition_op() const {
@@ -372,6 +373,10 @@ std::optional<Expression> Parser::parse_expression() {
         kind = ExpressionKind::BitOr;
     } else if (match(TokenKind::Caret)) {
         kind = ExpressionKind::BitXor;
+    } else if (match(TokenKind::LessLess)) {
+        kind = ExpressionKind::ShiftLeft;
+    } else if (match(TokenKind::GreaterGreater)) {
+        kind = ExpressionKind::ShiftRight;
     } else {
         return left;
     }
