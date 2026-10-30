@@ -176,6 +176,133 @@ bool LoweringContext::eval_compare(const Expression& expression,
         return true;
     }
 
+void LoweringContext::extract_lsb_halve(std::size_t value_cell,
+                                        std::size_t bit_cell) {
+    // Consume `value_cell` one at a time: toggle `bit_cell` each step; when the
+    // toggle returns to 0 a pair is complete and the half-quotient advances.
+    // Scratch: work1 (quotient), work2 / zero_probe / secondary_arm (helpers).
+    set_immediate(bit_cell, 0);
+    set_immediate(tape.work1, 0);
+    go_to(value_cell);
+    loop_open();
+    sub_immediate(1);
+    invert_bool(bit_cell);
+    copy_cell(bit_cell, tape.zero_probe);
+    is_zero_into(tape.zero_probe, tape.secondary_arm);
+    go_to(tape.secondary_arm);
+    loop_open();
+    clear();
+    go_to(tape.work1);
+    add_immediate(1);
+    go_to(tape.secondary_arm);
+    loop_close();
+    go_to(value_cell);
+    loop_close();
+    copy_cell(tape.work1, value_cell);
+}
+
+[[nodiscard]] bool LoweringContext::eval_bitwise(const Expression& expression,
+                                                 std::size_t dest_cell) {
+    const Expression& left = *expression.left;
+    const Expression& right = *expression.right;
+
+    if (is_byte_literal(left.kind) && is_byte_literal(right.kind)) {
+        std::uint8_t value = 0;
+        switch (expression.kind) {
+            case ExpressionKind::BitAnd:
+                value = static_cast<std::uint8_t>(left.uint8_value &
+                                                  right.uint8_value);
+                break;
+            case ExpressionKind::BitOr:
+                value = static_cast<std::uint8_t>(left.uint8_value |
+                                                 right.uint8_value);
+                break;
+            case ExpressionKind::BitXor:
+                value = static_cast<std::uint8_t>(left.uint8_value ^
+                                                  right.uint8_value);
+                break;
+            default:
+                return false;
+        }
+        set_immediate(dest_cell, value);
+        return true;
+    }
+
+    // Always accumulate in bit_acc so dest may safely be work0 / zero_probe / etc.
+    // Working copies in arith_*; bit-weight in division_latch.
+    // Per bit: left → index_flag, right → work0, combined → work0.
+    if (!eval_into(left, tape.bit_acc)) {
+        return false;
+    }
+    copy_cell(tape.bit_acc, tape.arith_counter);
+    if (!load_uint8(right, tape.arith_operand)) {
+        return false;
+    }
+    set_immediate(tape.bit_acc, 0);
+    set_immediate(tape.division_latch, 1);
+
+    for (int bit = 0; bit < 8; ++bit) {
+        extract_lsb_halve(tape.arith_counter, tape.index_flag);
+        extract_lsb_halve(tape.arith_operand, tape.work0);
+
+        switch (expression.kind) {
+            case ExpressionKind::BitAnd: {
+                // work0 = index_flag ? work0 : 0
+                set_immediate(tape.secondary_arm, 0);
+                go_to(tape.index_flag);
+                loop_open();
+                clear();
+                copy_cell(tape.work0, tape.secondary_arm);
+                go_to(tape.index_flag);
+                loop_close();
+                copy_cell(tape.secondary_arm, tape.work0);
+                break;
+            }
+            case ExpressionKind::BitOr: {
+                // secondary_arm = index_flag | work0
+                copy_cell(tape.index_flag, tape.secondary_arm);
+                go_to(tape.work0);
+                loop_open();
+                clear();
+                set_immediate(tape.secondary_arm, 1);
+                go_to(tape.work0);
+                loop_close();
+                copy_cell(tape.secondary_arm, tape.work0);
+                break;
+            }
+            case ExpressionKind::BitXor: {
+                // work0 = index_flag XOR work0
+                copy_cell(tape.index_flag, tape.secondary_arm);
+                go_to(tape.work0);
+                loop_open();
+                clear();
+                invert_bool(tape.secondary_arm);
+                go_to(tape.work0);
+                loop_close();
+                copy_cell(tape.secondary_arm, tape.work0);
+                break;
+            }
+            default:
+                return false;
+        }
+
+        // if combined bit: bit_acc += power
+        go_to(tape.work0);
+        loop_open();
+        clear();
+        add_cell(tape.division_latch, tape.bit_acc);
+        go_to(tape.work0);
+        loop_close();
+
+        // power *= 2 (uint8 wrap after the last bit is unused)
+        copy_cell(tape.division_latch, tape.work0);
+        add_cell(tape.work0, tape.division_latch);
+    }
+
+    copy_cell(tape.bit_acc, dest_cell);
+    return true;
+}
+
 [[nodiscard]] bool LoweringContext::eval_and(const Expression& expression,
                                 std::size_t dest_cell) {
         if (!eval_into(*expression.left, dest_cell)) {
@@ -342,12 +469,16 @@ bool LoweringContext::expression_ok(const Expression& expression) {
                              "array literal not allowed here");
             return false;
         case ExpressionKind::Negate:
+        case ExpressionKind::Not:
             return expression.right && expression_ok(*expression.right);
         case ExpressionKind::Add:
         case ExpressionKind::Sub:
         case ExpressionKind::Mul:
         case ExpressionKind::Div:
         case ExpressionKind::Mod:
+        case ExpressionKind::BitAnd:
+        case ExpressionKind::BitOr:
+        case ExpressionKind::BitXor:
         case ExpressionKind::And:
         case ExpressionKind::Or:
         case ExpressionKind::Equal:
@@ -406,6 +537,13 @@ bool LoweringContext::eval_into(const Expression& expression, std::size_t dest_c
             copy_cell(tape.work0, dest_cell);
             return true;
         }
+        case ExpressionKind::Not: {
+            if (!eval_into(*expression.right, dest_cell)) {
+                return false;
+            }
+            invert_bool(dest_cell);
+            return true;
+        }
         case ExpressionKind::Add:
             return eval_add_or_sub(expression, dest_cell, false);
         case ExpressionKind::Sub:
@@ -416,6 +554,10 @@ bool LoweringContext::eval_into(const Expression& expression, std::size_t dest_c
             return eval_div_or_mod(expression, dest_cell, false);
         case ExpressionKind::Mod:
             return eval_div_or_mod(expression, dest_cell, true);
+        case ExpressionKind::BitAnd:
+        case ExpressionKind::BitOr:
+        case ExpressionKind::BitXor:
+            return eval_bitwise(expression, dest_cell);
         case ExpressionKind::And:
             return eval_and(expression, dest_cell);
         case ExpressionKind::Or:

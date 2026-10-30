@@ -96,6 +96,12 @@ chore(gitignore): ignore FetchContent _deps
 
 Do not use free-form subjects like `update stuff` or `Init`. Subject ≤ ~72 chars.
 
+## Pull requests
+
+Draft titles/bodies with [`pull-requests`](../pull-requests/SKILL.md). Prefer
+`feat/…` for single features and `merge/…` when combining several. Do not push
+or `gh pr create` until the user asks.
+
 ## Build targets
 
 - Library: `bflang`

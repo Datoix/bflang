@@ -29,12 +29,15 @@ and `emit`.
 | frame pool | scalar params/locals of inlined callees |
 | `copy_temp` | temporary for CopyCell/AddCell expanders only |
 | `work0`…`work2` | general expression temps |
-| `arith_counter` / `arith_operand` | mul/div working cells |
-| `division_latch` | outer latch for div/mod loop |
+| `arith_counter` / `arith_operand` | mul/div working cells; bitwise left/right copies |
+| `division_latch` | outer latch for div/mod; bitwise bit-weight |
+| `bit_acc` | bitwise `&` `|` `^` accumulator |
 | `condition_cell` | if/while/for condition (0/1) |
 | `secondary_arm` | else arm, short-circuit arm, compare internals |
 | `zero_probe` | disposable copy for zero-tests |
 | `break_flag` | set by `break;` |
+| `continue_flag` | set by `continue;` |
+| `statement_gate` | skips remaining loop-body stmts after break/continue |
 | `index_flag` | match flag for variable array indexing |
 
 Cell 0 is reserved so CopyCell/AddCell (which use `copy_temp`) never alias the
@@ -47,7 +50,9 @@ Brainfuck has no `if`—only `while (cell) { … }` on the current cell.
 - **`if`**: evaluate condition into `condition_cell`; run then-body while it is
   nonzero (clearing it to exit); `secondary_arm` remembers whether to run else.
 - **`while` / `for`**: same idea on `condition_cell`; `break_flag` forces the
-  condition clear on the next recheck.
+  condition clear on the next recheck. `continue_flag` skips the rest of the
+  body (`statement_gate`) then still runs the for-step (if any) and re-evals
+  the condition without exiting.
 - **`and` / `or`**: short-circuit by gating the right-hand eval on
   `secondary_arm` after testing the left-hand value.
 

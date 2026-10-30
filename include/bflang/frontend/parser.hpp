@@ -48,6 +48,7 @@ private:
     [[nodiscard]] std::optional<Statement> parse_print();
     [[nodiscard]] std::optional<Statement> parse_read();
     [[nodiscard]] std::optional<Statement> parse_break();
+    [[nodiscard]] std::optional<Statement> parse_continue();
     [[nodiscard]] std::optional<std::vector<Statement>> parse_statement_list_until(
         TokenKind stop0, TokenKind stop1);
     [[nodiscard]] std::optional<Expression> parse_expression();
@@ -56,7 +57,7 @@ private:
     [[nodiscard]] std::optional<Expression> parse_primary();
     [[nodiscard]] std::optional<Expression> parse_array_literal();
     [[nodiscard]] std::optional<std::size_t> parse_array_length();
-    /// True if another binary arithmetic op follows (needs parentheses).
+    /// True if another binary arithmetic/bitwise op follows (needs parentheses).
     [[nodiscard]] bool check_arith_op() const;
     /// True if `and` / `or` or a comparison op follows (needs parentheses).
     [[nodiscard]] bool check_condition_op() const;

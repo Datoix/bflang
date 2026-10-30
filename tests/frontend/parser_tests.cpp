@@ -279,6 +279,32 @@ end)");
           bflang::StatementKind::Break);
 }
 
+TEST_CASE("parser accepts continue in while", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut uint8 n = 0;
+    while n < 10
+        n = n + 1;
+        continue;
+    end
+    n
+end)");
+    CHECK(ast->functions[0].statements[1].then_body.back().kind ==
+          bflang::StatementKind::Continue);
+}
+
+TEST_CASE("parser accepts continue in for", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut uint8 acc = 0;
+    for mut uint8 k = 0; k < 3; k = k + 1
+        continue;
+        acc = acc + 1;
+    end
+    acc
+end)");
+    CHECK(ast->functions[0].statements[1].then_body.front().kind ==
+          bflang::StatementKind::Continue);
+}
+
 TEST_CASE("parser accepts array decl index and break", "[frontend][parser]") {
     const auto ast = parse_ok(R"(fun main() -> uint8
     mut uint8[2] a = [1, 2];
@@ -366,6 +392,23 @@ end)");
           bflang::ExpressionKind::Mod);
 }
 
+TEST_CASE("parser accepts bitwise and or xor", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut uint8 x = 12 & 10;
+    x = x | 1;
+    x = (x ^ 3) & 15;
+    x
+end)");
+    CHECK(ast->functions[0].statements[0].expression.kind ==
+          bflang::ExpressionKind::BitAnd);
+    CHECK(ast->functions[0].statements[1].expression.kind ==
+          bflang::ExpressionKind::BitOr);
+    CHECK(ast->functions[0].statements[2].expression.kind ==
+          bflang::ExpressionKind::BitAnd);
+    CHECK(ast->functions[0].statements[2].expression.left->kind ==
+          bflang::ExpressionKind::BitXor);
+}
+
 TEST_CASE("parser accepts and or with parentheses", "[frontend][parser]") {
     const auto ast = parse_ok(R"(fun main() -> uint8
     mut bool a = true;
@@ -385,6 +428,32 @@ end)");
           bflang::ExpressionKind::Or);
 }
 
+TEST_CASE("parser accepts not with parentheses nesting", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut bool a = true;
+    mut bool b = false;
+    mut uint8 n = 0;
+    if not a
+        n = 1;
+    end
+    if not (a and b)
+        n = 2;
+    end
+    if not a and b
+        n = 3;
+    end
+    n
+end)");
+    CHECK(ast->functions[0].statements[3].condition.kind ==
+          bflang::ExpressionKind::Not);
+    CHECK(ast->functions[0].statements[4].condition.kind ==
+          bflang::ExpressionKind::Not);
+    CHECK(ast->functions[0].statements[5].condition.kind ==
+          bflang::ExpressionKind::And);
+    CHECK(ast->functions[0].statements[5].condition.left->kind ==
+          bflang::ExpressionKind::Not);
+}
+
 TEST_CASE("parser rejects chained operators without parentheses",
           "[frontend][parser]") {
     CHECK(parse_fails(R"(fun main() -> uint8
@@ -394,11 +463,25 @@ end)"));
     1 + 2 * 3
 end)"));
     CHECK(parse_fails(R"(fun main() -> uint8
+    1 & 2 | 3
+end)"));
+    CHECK(parse_fails(R"(fun main() -> uint8
     mut bool a = true;
     mut bool b = false;
     if a and b or a
         a = false;
     end
+    0
+end)"));
+}
+
+TEST_CASE("parser rejects not outside a condition", "[frontend][parser]") {
+    CHECK(parse_fails(R"(fun main() -> uint8
+    mut bool a = not true;
+    0
+end)"));
+    CHECK(parse_fails(R"(fun main() -> uint8
+    if not end
     0
 end)"));
 }
