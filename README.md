@@ -44,6 +44,7 @@ ctest --test-dir build --output-on-failure
 | `tests/` | Catch2 tests |
 | `examples/` | Sample `.bfl` programs |
 | `docs/syntax.md` | What the compiler currently accepts |
+| `docs/ir.md` | AST → IR lowering / tape layout |
 
 ## Language
 

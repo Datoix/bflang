@@ -92,6 +92,8 @@ cmake --build build
 ./build/src/bflangbf /tmp/minimal.bf
 ```
 
+Compiler IR (AST → tape ops): see [`ir.md`](ir.md).
+
 ### Not yet
 
 bitwise ops, `not`, `continue`, recursion / call stack, index width for `N` > 256 ergonomics, structs, modules, string literals, `char` type keyword.
