@@ -79,12 +79,14 @@ bool LoweringContext::lower_while(
         }
         --loop_depth;
 
-        // If tape.break_flag set: clear cond. Else: optional step + re-eval cond.
+        // break_flag: clear cond (exit). Else (incl. continue): step + re-eval.
+        // continue_flag does not clear cond — nearest loop just rechecks.
         set_immediate(tape.secondary_arm, 1);
         go_to(tape.break_flag);
         loop_open();
         set_immediate(tape.secondary_arm, 0);
         set_immediate(tape.condition_cell, 0);
+        set_immediate(tape.continue_flag, 0);
         go_to(tape.break_flag);
         clear();
         loop_close();
@@ -97,6 +99,7 @@ bool LoweringContext::lower_while(
         if (!eval_into(condition, tape.condition_cell)) {
             return false;
         }
+        set_immediate(tape.continue_flag, 0);
         go_to(tape.secondary_arm);
         clear();
         loop_close();
@@ -193,9 +196,55 @@ bool LoweringContext::lower_while(
         return true;
     }
 
+[[nodiscard]] bool LoweringContext::lower_continue() {
+        if (loop_depth == 0) {
+            diagnostics.emit(DiagnosticSeverity::Error, {},
+                             "continue outside of loop");
+            return false;
+        }
+        set_immediate(tape.continue_flag, 1);
+        return true;
+    }
+
+/// Gate one statement: run only when break_flag and continue_flag are both clear.
+bool LoweringContext::lower_statement_unless_skipped(const Statement& statement) {
+    set_immediate(tape.statement_gate, 1);
+
+    copy_cell(tape.break_flag, tape.zero_probe);
+    go_to(tape.zero_probe);
+    loop_open();
+    set_immediate(tape.statement_gate, 0);
+    go_to(tape.zero_probe);
+    clear();
+    loop_close();
+
+    copy_cell(tape.continue_flag, tape.zero_probe);
+    go_to(tape.zero_probe);
+    loop_open();
+    set_immediate(tape.statement_gate, 0);
+    go_to(tape.zero_probe);
+    clear();
+    loop_close();
+
+    go_to(tape.statement_gate);
+    loop_open();
+    clear();
+    if (!lower_statement(statement)) {
+        return false;
+    }
+    go_to(tape.statement_gate);
+    loop_close();
+    return true;
+}
+
 bool LoweringContext::lower_statements(const std::vector<Statement>& statements) {
     for (const Statement& statement : statements) {
-        if (!lower_statement(statement)) {
+        // Inside a loop, skip remaining body work after break/continue.
+        if (loop_depth > 0) {
+            if (!lower_statement_unless_skipped(statement)) {
+                return false;
+            }
+        } else if (!lower_statement(statement)) {
             return false;
         }
     }
@@ -220,6 +269,8 @@ bool LoweringContext::lower_statement(const Statement& statement) {
             return lower_read(statement);
         case StatementKind::Break:
             return lower_break();
+        case StatementKind::Continue:
+            return lower_continue();
         case StatementKind::ExpressionStatement:
             return eval_call(statement.expression, tape.copy_temp, true);
     }

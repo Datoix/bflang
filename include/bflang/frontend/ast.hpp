@@ -60,6 +60,7 @@ enum class StatementKind {
     Print,
     Read,
     Break,
+    Continue,  ///< `continue;` — nearest while/for next iteration.
     ExpressionStatement,  ///< Call used as a statement (`foo();`).
 };
 

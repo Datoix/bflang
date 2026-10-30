@@ -294,6 +294,41 @@ TEST_CASE("codegen rejects break outside loop", "[codegen]") {
 end)"));
 }
 
+TEST_CASE("codegen continue skips rest of while body", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 n = 0;
+    mut uint8 acc = 0;
+    while n < 5
+        n = n + 1;
+        if n == 3
+            continue;
+        end
+        acc = acc + 1;
+    end
+    acc
+end)") == 4);
+}
+
+TEST_CASE("codegen continue runs for step then rechecks", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 acc = 0;
+    for mut uint8 k = 0; k < 5; k = k + 1
+        if k == 2
+            continue;
+        end
+        acc = acc + 1;
+    end
+    acc
+end)") == 4);
+}
+
+TEST_CASE("codegen rejects continue outside loop", "[codegen]") {
+    CHECK(compile_fails(R"(fun main() -> uint8
+    continue;
+    0
+end)"));
+}
+
 TEST_CASE("codegen inlines helper function call", "[codegen]") {
     CHECK(run_main_literal(R"(fun add1(uint8 x) -> uint8
     x + 1

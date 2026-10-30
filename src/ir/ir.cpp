@@ -79,7 +79,9 @@ std::optional<IrModule> lower_to_ir(const Program& program,
     tape.secondary_arm = scratch_base + 8;
     tape.zero_probe = scratch_base + 9;
     tape.break_flag = scratch_base + 10;
-    tape.index_flag = scratch_base + 11;
+    tape.continue_flag = scratch_base + 11;
+    tape.statement_gate = scratch_base + 12;
+    tape.index_flag = scratch_base + 13;
 
     LoweringContext lowering{diagnostics, program, std::move(functions), {}, {}, {}};
     lowering.locals = planned;

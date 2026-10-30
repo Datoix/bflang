@@ -20,6 +20,9 @@ fun main() -> uint8
     mut uint8 acc = 0;
     bump(digits);
     for mut uint8 k = 0; k < 3; k = k + 1
+        if k == 0
+            continue;
+        end
         acc = acc + digits[k];
         if k == 1
             break;
@@ -27,6 +30,7 @@ fun main() -> uint8
     end
     acc = acc - 1;
     acc = add1(acc);
+    acc = (acc * 4) / 2;
     print acc + '0';
     print '\n';
     acc
@@ -42,7 +46,7 @@ Program     := Function+
 Function    := "fun" Ident "(" [ Param { "," Param } ] ")" "->" Type Statement* [ Expression ] "end" [ ";" ]
 Param       := [ "mut" ] Type Ident
 Type        := "uint8" [ "[" Uint8Literal "]" ] | "void" | "bool"
-Statement   := Declaration | Assignment | If | While | For | Print | Read | Break | CallStmt
+Statement   := Declaration | Assignment | If | While | For | Print | Read | Break | Continue | CallStmt
 Declaration := [ "mut" ] Type Ident "=" Expression ";"
 Assignment  := Ident [ "[" Expression "]" ] "=" Expression ";"
 CallStmt    := Ident "(" [ Expression { "," Expression } ] ")" ";"
@@ -52,6 +56,7 @@ For         := "for" Declaration Condition ";" AssignmentNoSemi Statement* "end"
 Print       := "print" Expression ";"
 Read        := "read" Ident ";"
 Break       := "break" ";"
+Continue    := "continue" ";"
 Condition   := BoolAtom [ ( "and" | "or" ) BoolAtom ]
 BoolAtom    := Comparison | BoolPrimary | "(" Condition ")"
 Comparison  := Primary ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Primary
@@ -81,6 +86,7 @@ CharBody    := plain char | "\" ( "n" | "t" | "r" | "\" | "'" | "0" )
 - Void helpers omit a trailing result expression; void calls are statements only (`foo();`).
 - Ordering compares require uint8 operands. Bool conditions use a bool primary, comparison, or `and`/`or`.
 - `break;` exits the nearest `while` / `for`.
+- `continue;` skips to the next iteration of the nearest `while` / `for` (for: runs the step assignment, then rechecks the condition).
 - No `then` keyword; each `if` / `while` / `for` closes with its own `end`.
 - `//` line comments are skipped by the lexer.
 
@@ -96,4 +102,4 @@ Compiler IR (AST → tape ops): see [`ir.md`](ir.md).
 
 ### Not yet
 
-bitwise ops, `not`, `continue`, recursion / call stack, index width for `N` > 256 ergonomics, structs, modules, string literals, `char` type keyword.
+bitwise ops, `not`, recursion / call stack, index width for `N` > 256 ergonomics, structs, modules, string literals, `char` type keyword.

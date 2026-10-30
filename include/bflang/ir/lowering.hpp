@@ -44,6 +44,8 @@ struct TapeLayout {
     std::size_t secondary_arm = 0;   ///< Else / short-circuit / compare internal arm.
     std::size_t zero_probe = 0;      ///< Disposable copy for zero-tests.
     std::size_t break_flag = 0;      ///< Set by break; loop recheck clears condition.
+    std::size_t continue_flag = 0;   ///< Set by continue; skip rest of body, then step/recheck.
+    std::size_t statement_gate = 0;  ///< 1 while body stmts should still run (not broken/continued).
     std::size_t index_flag = 0;      ///< Match flag in variable-index scan.
 };
 
@@ -118,6 +120,9 @@ struct LoweringContext {
     [[nodiscard]] bool lower_print(const Statement& statement);
     [[nodiscard]] bool lower_read(const Statement& statement);
     [[nodiscard]] bool lower_break();
+    [[nodiscard]] bool lower_continue();
+    /// Run `statement` only if neither break nor continue is pending (loop bodies).
+    [[nodiscard]] bool lower_statement_unless_skipped(const Statement& statement);
 
     [[nodiscard]] bool bind_call_argument(const Parameter& parameter,
                                           const Expression& argument);
