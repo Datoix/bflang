@@ -70,7 +70,8 @@ type(scope): short summary
 - **scope** (required for this repo): short area, e.g. `bf`, `frontend`, `ir`,
   `codegen`, `cmake`, `skills`, `cursor`
 - **summary**: imperative, lowercase, no trailing period; state **what was added/changed**
-  only — minimal, concrete
+  only — minimal, concrete. Same spoken-clarity rule as **Naming**: no cryptic
+  truncations (`paren` → `parentheses`, `ops` only when unambiguous, etc.).
 
 **No slop.** Do not write essay bodies, marketing tone, or meta labels such as
 `Phase 1`, `MVP`, `for now`, `smallest program`, `so that…`, or filler why-stories.
