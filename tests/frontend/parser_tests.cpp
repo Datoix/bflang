@@ -279,6 +279,32 @@ end)");
           bflang::StatementKind::Break);
 }
 
+TEST_CASE("parser accepts continue in while", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut uint8 n = 0;
+    while n < 10
+        n = n + 1;
+        continue;
+    end
+    n
+end)");
+    CHECK(ast->functions[0].statements[1].then_body.back().kind ==
+          bflang::StatementKind::Continue);
+}
+
+TEST_CASE("parser accepts continue in for", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut uint8 acc = 0;
+    for mut uint8 k = 0; k < 3; k = k + 1
+        continue;
+        acc = acc + 1;
+    end
+    acc
+end)");
+    CHECK(ast->functions[0].statements[1].then_body.front().kind ==
+          bflang::StatementKind::Continue);
+}
+
 TEST_CASE("parser accepts array decl index and break", "[frontend][parser]") {
     const auto ast = parse_ok(R"(fun main() -> uint8
     mut uint8[2] a = [1, 2];

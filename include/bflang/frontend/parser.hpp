@@ -48,6 +48,7 @@ private:
     [[nodiscard]] std::optional<Statement> parse_print();
     [[nodiscard]] std::optional<Statement> parse_read();
     [[nodiscard]] std::optional<Statement> parse_break();
+    [[nodiscard]] std::optional<Statement> parse_continue();
     [[nodiscard]] std::optional<std::vector<Statement>> parse_statement_list_until(
         TokenKind stop0, TokenKind stop1);
     [[nodiscard]] std::optional<Expression> parse_expression();

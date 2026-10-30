@@ -25,6 +25,7 @@ constexpr std::array<std::pair<std::string_view, TokenKind>, 18> kKeywords{{
     {"print", TokenKind::KwPrint},
     {"read", TokenKind::KwRead},
     {"break", TokenKind::KwBreak},
+    {"continue", TokenKind::KwContinue},
     {"and", TokenKind::KwAnd},
     {"or", TokenKind::KwOr},
     {"not", TokenKind::KwNot},

@@ -31,6 +31,7 @@ enum class TokenKind {
     KwPrint,
     KwRead,
     KwBreak,
+    KwContinue,
     KwAnd,
     KwOr,
     KwNot,

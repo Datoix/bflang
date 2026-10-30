@@ -170,7 +170,8 @@ bool Parser::starts_statement() const {
         return true;
     }
     return check_any({TokenKind::KwIf, TokenKind::KwWhile, TokenKind::KwFor,
-                      TokenKind::KwPrint, TokenKind::KwRead, TokenKind::KwBreak});
+                      TokenKind::KwPrint, TokenKind::KwRead, TokenKind::KwBreak,
+                      TokenKind::KwContinue});
 }
 
 std::optional<Expression> Parser::parse_array_literal() {
@@ -744,6 +745,14 @@ std::optional<Statement> Parser::parse_break() {
     return Statement{.kind = StatementKind::Break};
 }
 
+std::optional<Statement> Parser::parse_continue() {
+    advance();  // continue
+    if (!expect(TokenKind::Semi, "expected ';' after continue")) {
+        return std::nullopt;
+    }
+    return Statement{.kind = StatementKind::Continue};
+}
+
 std::optional<Statement> Parser::parse_statement() {
     if (check(TokenKind::KwIf)) {
         return parse_if();
@@ -762,6 +771,9 @@ std::optional<Statement> Parser::parse_statement() {
     }
     if (check(TokenKind::KwBreak)) {
         return parse_break();
+    }
+    if (check(TokenKind::KwContinue)) {
+        return parse_continue();
     }
     if (starts_declaration()) {
         return parse_declaration();
