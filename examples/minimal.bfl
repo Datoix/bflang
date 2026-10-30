@@ -40,5 +40,12 @@ fun main() -> uint8
     if (ok and false) or acc != 0
         acc = acc;
     end
+    // not inverts a bool atom; binds tighter than and/or
+    if not false and ok
+        acc = acc;
+    end
+    if not (ok and false)
+        acc = acc;
+    end
     acc
 end

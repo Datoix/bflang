@@ -384,6 +384,18 @@ std::optional<Expression> Parser::parse_expression() {
 }
 
 std::optional<Expression> Parser::parse_bool_atom() {
+    // Prefix `not` binds tighter than `and`/`or`: `not a and b` → `(not a) and b`.
+    if (match(TokenKind::KwNot)) {
+        auto operand = parse_bool_atom();
+        if (!operand) {
+            return std::nullopt;
+        }
+        return Expression{
+            .kind = ExpressionKind::Not,
+            .right = std::make_unique<Expression>(std::move(*operand)),
+        };
+    }
+
     // `(…)` may be `(Expression)` (e.g. `(a + b) == 3`) or `(Condition)`
     // (e.g. `(a and b) or c`). Prefer a complete expression through `)`.
     if (check(TokenKind::LParen)) {

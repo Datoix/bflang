@@ -33,6 +33,7 @@ enum class TokenKind {
     KwBreak,
     KwAnd,
     KwOr,
+    KwNot,
 
     LParen,
     RParen,

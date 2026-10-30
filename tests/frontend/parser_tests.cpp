@@ -385,6 +385,32 @@ end)");
           bflang::ExpressionKind::Or);
 }
 
+TEST_CASE("parser accepts not with parentheses nesting", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut bool a = true;
+    mut bool b = false;
+    mut uint8 n = 0;
+    if not a
+        n = 1;
+    end
+    if not (a and b)
+        n = 2;
+    end
+    if not a and b
+        n = 3;
+    end
+    n
+end)");
+    CHECK(ast->functions[0].statements[3].condition.kind ==
+          bflang::ExpressionKind::Not);
+    CHECK(ast->functions[0].statements[4].condition.kind ==
+          bflang::ExpressionKind::Not);
+    CHECK(ast->functions[0].statements[5].condition.kind ==
+          bflang::ExpressionKind::And);
+    CHECK(ast->functions[0].statements[5].condition.left->kind ==
+          bflang::ExpressionKind::Not);
+}
+
 TEST_CASE("parser rejects chained operators without parentheses",
           "[frontend][parser]") {
     CHECK(parse_fails(R"(fun main() -> uint8
@@ -399,6 +425,17 @@ end)"));
     if a and b or a
         a = false;
     end
+    0
+end)"));
+}
+
+TEST_CASE("parser rejects not outside a condition", "[frontend][parser]") {
+    CHECK(parse_fails(R"(fun main() -> uint8
+    mut bool a = not true;
+    0
+end)"));
+    CHECK(parse_fails(R"(fun main() -> uint8
+    if not end
     0
 end)"));
 }

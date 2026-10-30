@@ -529,6 +529,37 @@ fun main() -> uint8
 end)") == 0);
 }
 
+TEST_CASE("codegen not inverts bool conditions", "[codegen]") {
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 n = 0;
+    if not false
+        n = 1;
+    end
+    n
+end)") == 1);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 n = 0;
+    if not true
+        n = 1;
+    end
+    n
+end)") == 0);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 n = 0;
+    if not (true and false)
+        n = 1;
+    end
+    n
+end)") == 1);
+    CHECK(run_main_literal(R"(fun main() -> uint8
+    mut uint8 n = 0;
+    if not false and true
+        n = 1;
+    end
+    n
+end)") == 1);
+}
+
 TEST_CASE("codegen runs examples/minimal.bfl showcase", "[codegen]") {
     const auto result = run_source_file("examples/minimal.bfl", "");
     CHECK(result.cell0 == 4);

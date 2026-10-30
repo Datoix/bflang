@@ -342,6 +342,7 @@ bool LoweringContext::expression_ok(const Expression& expression) {
                              "array literal not allowed here");
             return false;
         case ExpressionKind::Negate:
+        case ExpressionKind::Not:
             return expression.right && expression_ok(*expression.right);
         case ExpressionKind::Add:
         case ExpressionKind::Sub:
@@ -404,6 +405,13 @@ bool LoweringContext::eval_into(const Expression& expression, std::size_t dest_c
             set_immediate(tape.work0, 0);
             subtract_into(tape.work1, tape.work0);
             copy_cell(tape.work0, dest_cell);
+            return true;
+        }
+        case ExpressionKind::Not: {
+            if (!eval_into(*expression.right, dest_cell)) {
+                return false;
+            }
+            invert_bool(dest_cell);
             return true;
         }
         case ExpressionKind::Add:

@@ -9,7 +9,7 @@ namespace bflang {
 namespace {
 
 /// Keyword spellings → token kinds. Identifiers fall through as `Ident`.
-constexpr std::array<std::pair<std::string_view, TokenKind>, 17> kKeywords{{
+constexpr std::array<std::pair<std::string_view, TokenKind>, 18> kKeywords{{
     {"fun", TokenKind::KwFun},
     {"end", TokenKind::KwEnd},
     {"uint8", TokenKind::KwUint8},
@@ -27,6 +27,7 @@ constexpr std::array<std::pair<std::string_view, TokenKind>, 17> kKeywords{{
     {"break", TokenKind::KwBreak},
     {"and", TokenKind::KwAnd},
     {"or", TokenKind::KwOr},
+    {"not", TokenKind::KwNot},
 }};
 
 [[nodiscard]] TokenKind keyword_or_ident(std::string_view text) {

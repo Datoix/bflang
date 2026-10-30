@@ -133,11 +133,12 @@ TEST_CASE("lexer tokenizes minus and arrow", "[frontend][lexer]") {
     CHECK(tokens[2].kind == bflang::TokenKind::Plus);
 }
 
-TEST_CASE("lexer tokenizes and or and arithmetic ops", "[frontend][lexer]") {
-    const auto tokens = lex("and or * / %");
+TEST_CASE("lexer tokenizes and or not and arithmetic ops", "[frontend][lexer]") {
+    const auto tokens = lex("and or not * / %");
     CHECK(tokens[0].kind == bflang::TokenKind::KwAnd);
     CHECK(tokens[1].kind == bflang::TokenKind::KwOr);
-    CHECK(tokens[2].kind == bflang::TokenKind::Star);
-    CHECK(tokens[3].kind == bflang::TokenKind::Slash);
-    CHECK(tokens[4].kind == bflang::TokenKind::Percent);
+    CHECK(tokens[2].kind == bflang::TokenKind::KwNot);
+    CHECK(tokens[3].kind == bflang::TokenKind::Star);
+    CHECK(tokens[4].kind == bflang::TokenKind::Slash);
+    CHECK(tokens[5].kind == bflang::TokenKind::Percent);
 }

@@ -32,6 +32,7 @@ enum class ExpressionKind {
     Negate,        ///< Unary `-right`.
     And,           ///< Short-circuit `left and right` (conditions).
     Or,            ///< Short-circuit `left or right` (conditions).
+    Not,           ///< Unary `not right` (conditions; bool invert).
     Equal,
     NotEqual,
     Less,
