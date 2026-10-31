@@ -45,10 +45,10 @@ through `Emitter`.
 |------|------|
 | `result_cell` (0) | `main`'s return value |
 | locals | `uint8` / `bool` / array storage for `main` |
-| active frame | scalar params/locals for the current stack callee (slot 0 = continuation id); also used when inlining acyclic helpers |
+| active frame | scalar params/locals for the current stack callee (slot 0 = continuation id); also used when inlining acyclic helpers. A `uint16` takes two cells (`lo`, `hi`) |
 | `depth_cell` | number of saved caller frames |
 | `fn_id_cell` | dispatch selector (`0` = leave dispatch) |
-| `return_cell` | parked non-void call result |
+| `return_cell` | parked non-void call result; `+ 1` is the high byte of a `uint16` |
 | stack | saved active frames (`kMaxCallDepth` deep) |
 
 `Scratch` — one cell each, contiguous from the pool base:
@@ -68,6 +68,9 @@ through `Emitter`.
 | `statement_gate` | skips remaining loop-body stmts after break/continue |
 | `index_flag` | match flag for variable array indexing |
 | `dispatch_flag` | dispatch loop latch / parked continuation |
+| `u16_left_lo` / `u16_left_hi` | left operand of a `uint16` operation |
+| `u16_right_lo` / `u16_right_hi` | right operand, and the widening temp |
+| `u16_flag_a` / `_b` / `_c` | carry, borrow, and comparison flags |
 | `arg_park_base` | base for scalar argument parking (`Frames::arg_park_cursor` offsets from it) |
 
 Cell 0 is reserved so CopyCell/AddCell (which use `copy_temp`) never alias the
