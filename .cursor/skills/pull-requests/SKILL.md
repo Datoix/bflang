@@ -11,7 +11,7 @@ Write what the diff cannot: why now, and any real risk. Skip restatement.
 
 ## Format
 
-Title: `type(scope): summary` (same as commit-messages)
+Title: `type(scope): summary` (same as `bflang-cpp` commit messages)
 
 Body: 1–3 sentences, no headings.
 

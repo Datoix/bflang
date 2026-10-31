@@ -121,9 +121,9 @@ source (.bfl) → lexer → parser/AST → IR → Brainfuck codegen → .bf
                                     bflangbf interpreter
 ```
 
-Language surface currently implemented: see [`docs/syntax.md`](../../docs/syntax.md).
+Language surface currently implemented: see [`docs/syntax.md`](../../../docs/syntax.md).
 Do not invent syntax beyond that doc unless the user asks.
 
-**Living example.** [`examples/minimal.bfl`](../../examples/minimal.bfl) must demonstrate
+**Living example.** [`examples/minimal.bfl`](../../../examples/minimal.bfl) must demonstrate
 every feature the compiler currently accepts. Grow it with each language slice; keep
-[`docs/syntax.md`](../../docs/syntax.md) in sync.
+[`docs/syntax.md`](../../../docs/syntax.md) in sync.
