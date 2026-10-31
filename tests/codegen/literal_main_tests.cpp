@@ -62,6 +62,25 @@ struct RunResult {
     return !bf.has_value() || diagnostics.has_errors();
 }
 
+/// True if compilation failed and some diagnostic contains `needle`. Use this
+/// instead of `compile_fails` when the *reason* matters: a program can fail for
+/// an unrelated reason and still look like a pass.
+[[nodiscard]] bool compile_fails_with(std::string_view source,
+                                      std::string_view needle) {
+    bflang::Diagnostics diagnostics;
+    const auto bf =
+        bflang::compile_to_brainfuck(source, "test.bfl", diagnostics);
+    if (bf.has_value() && !diagnostics.has_errors()) {
+        return false;
+    }
+    for (const bflang::Diagnostic& diagnostic : diagnostics.items()) {
+        if (diagnostic.message.find(needle) != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
 }  // namespace
 
 TEST_CASE("codegen sets tape cell 0 to literal 42", "[codegen]") {
@@ -740,3 +759,99 @@ TEST_CASE("codegen runs examples/demo/factorial.bfl", "[codegen]") {
     CHECK(result.cell0 == 120);
     CHECK(result.stdout_text == "120\n");
 }
+
+// ----- local validation and frame sizing (see docs/ir.md) -------------------
+
+TEST_CASE("codegen rejects non-uint8 for init inside a helper", "[codegen]") {
+    // `main` has always rejected this. The callee planner used to skip the
+    // check, so the same declaration was accepted one frame deeper.
+    CHECK(compile_fails_with(
+        "fun helper(uint8 n) -> uint8\n"
+        "for mut bool k = true; k == false; k = k\n"
+        "end\n"
+        "n\n"
+        "end\n"
+        "fun main() -> uint8\n"
+        "helper(1)\n"
+        "end\n",
+        "for init must be uint8"));
+}
+
+TEST_CASE("codegen accepts uint8 for init inside a helper", "[codegen]") {
+    CHECK(run_program(
+              "fun count() -> uint8\n"
+              "mut uint8 total = 0;\n"
+              "for mut uint8 k = 0; k < 3; k = k + 1\n"
+              "total = total + 1;\n"
+              "end\n"
+              "total\n"
+              "end\n"
+              "fun main() -> uint8\n"
+              "count()\n"
+              "end\n")
+              .cell0 == 3);
+}
+
+TEST_CASE("codegen sizes frames along the widest inlined path", "[codegen]") {
+    // f0..f7 each call the next one twice, so the reachable chains share
+    // suffixes. The frame window must follow a single path (depth 8), not the
+    // sum of all paths. f7(x7) = x7 with x7 = 1 gives 2^7 = 128.
+    //
+    // Each level uses a distinct parameter name on purpose: argument binding
+    // currently shadows same-named parameters (see the [!shouldfail] case
+    // below), and this test is about frame sizing, not that bug.
+    std::string source;
+    for (int level = 0; level < 7; ++level) {
+        const std::string callee = "f" + std::to_string(level + 1);
+        const std::string parameter = "x" + std::to_string(level);
+        source += "fun f" + std::to_string(level) + "(uint8 " + parameter +
+                  ") -> uint8\n";
+        source += callee + "(" + parameter + ") + " + callee + "(" +
+                  parameter + ")\n";
+        source += "end\n";
+    }
+    source += "fun f7(uint8 x7) -> uint8\nx7\nend\n";
+    source += "fun main() -> uint8\nf0(1)\nend\n";
+    CHECK(run_program(source).cell0 == 128);
+}
+
+TEST_CASE("codegen sizes frames for a deep inlined chain", "[codegen]") {
+    // 40 nested acyclic inlines, each adding 1. The frame window has to hold
+    // every level at once, and the sizing walk must stay linear. Input 5 is
+    // non-zero so an argument-binding mistake cannot hide behind 0 + depth.
+    constexpr int kDepth = 40;
+    std::string source;
+    for (int level = 0; level < kDepth; ++level) {
+        source += "fun g" + std::to_string(level) + "(uint8 p" +
+                  std::to_string(level) + ") -> uint8\n";
+        source += "g" + std::to_string(level + 1) + "(p" +
+                  std::to_string(level) + ") + 1\n";
+        source += "end\n";
+    }
+    source += "fun g40(uint8 p40) -> uint8\np40\nend\n";
+    source += "fun main() -> uint8\ng0(5)\nend\n";
+    CHECK(run_program(source).cell0 == 45);
+}
+
+TEST_CASE("codegen binds inline arguments before the callee shadows them",
+          "[codegen][!shouldfail]") {
+    // KNOWN BUG (pre-existing on master, not from this branch): for an
+    // *inlined* callee, `bind_call_argument` inserts the parameter name into
+    // `locals` before it evaluates the argument. An argument that reuses the
+    // parameter's name therefore reads the fresh callee slot, which is 0.
+    // Recursive callees are unaffected — the stack path parks arguments first.
+    //
+    // Expected to report "passed unexpectedly" once binding parks arguments
+    // before allocating frame slots; drop the tag then.
+    CHECK(run_program(
+              "fun f1(uint8 x) -> uint8\n"
+              "x\n"
+              "end\n"
+              "fun main() -> uint8\n"
+              "mut uint8 x = 5;\n"
+              "mut uint8 r = f1(x);\n"
+              "r\n"
+              "end\n")
+              .cell0 == 5);
+}
+
