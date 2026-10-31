@@ -28,18 +28,18 @@ void LoweringContext::copy_cells(std::size_t from_base, std::size_t to_base,
 void LoweringContext::save_active_frame_to_stack() {
     // stack[depth_cell] ← active frame (unrolled by depth).
     for (std::size_t depth = 0; depth < tape.max_call_depth; ++depth) {
-        copy_cell(tape.depth_cell, tape.work0);
+        copy_cell(tape.depth_cell, scratch.work0);
         if (depth > 0) {
-            go_to(tape.work0);
+            go_to(scratch.work0);
             sub_immediate(static_cast<std::uint8_t>(depth));
         }
-        is_zero_into(tape.work0, tape.work1);
-        go_to(tape.work1);
+        is_zero_into(scratch.work0, scratch.work1);
+        go_to(scratch.work1);
         loop_open();
         copy_cells(tape.frame_base,
                    tape.stack_base + depth * tape.frame_stride,
                    tape.frame_stride);
-        go_to(tape.work1);
+        go_to(scratch.work1);
         clear();
         loop_close();
     }
@@ -47,17 +47,17 @@ void LoweringContext::save_active_frame_to_stack() {
 
 void LoweringContext::restore_active_frame_from_stack() {
     for (std::size_t depth = 0; depth < tape.max_call_depth; ++depth) {
-        copy_cell(tape.depth_cell, tape.work0);
+        copy_cell(tape.depth_cell, scratch.work0);
         if (depth > 0) {
-            go_to(tape.work0);
+            go_to(scratch.work0);
             sub_immediate(static_cast<std::uint8_t>(depth));
         }
-        is_zero_into(tape.work0, tape.work1);
-        go_to(tape.work1);
+        is_zero_into(scratch.work0, scratch.work1);
+        go_to(scratch.work1);
         loop_open();
         copy_cells(tape.stack_base + depth * tape.frame_stride, tape.frame_base,
                    tape.frame_stride);
-        go_to(tape.work1);
+        go_to(scratch.work1);
         clear();
         loop_close();
     }
@@ -65,23 +65,23 @@ void LoweringContext::restore_active_frame_from_stack() {
 
 void LoweringContext::emit_return_from_stack_function() {
     // Park continuation in dispatch_flag (restore clobbers work0/work1).
-    copy_cell(tape.frame_base + kFrameContinuationSlot, tape.dispatch_flag);
+    copy_cell(tape.frame_base + kFrameContinuationSlot, scratch.dispatch_flag);
 
     // if depth != 0: depth--; restore caller frame
-    copy_cell(tape.depth_cell, tape.work0);
-    is_zero_into(tape.work0, tape.work1);
-    invert_bool(tape.work1);
-    go_to(tape.work1);
+    copy_cell(tape.depth_cell, scratch.work0);
+    is_zero_into(scratch.work0, scratch.work1);
+    invert_bool(scratch.work1);
+    go_to(scratch.work1);
     loop_open();
     go_to(tape.depth_cell);
     sub_immediate(1);
     restore_active_frame_from_stack();
-    go_to(tape.work1);
+    go_to(scratch.work1);
     clear();
     loop_close();
 
-    copy_cell(tape.dispatch_flag, tape.fn_id_cell);
-    set_immediate(tape.dispatch_flag, 0);
+    copy_cell(scratch.dispatch_flag, tape.fn_id_cell);
+    set_immediate(scratch.dispatch_flag, 0);
 }
 
 }  // namespace bflang

@@ -5,6 +5,7 @@
 
 #include "bflang/frontend/ast.hpp"
 #include "bflang/ir/ir.hpp"
+#include "bflang/ir/scratch.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -52,34 +53,7 @@ struct TapeLayout {
     std::size_t stack_base = 0;
     std::size_t frame_stride = 0;
     std::size_t max_call_depth = kMaxCallDepth;
-
-    // Compiler temps (not source locals). Nested helpers may clobber work*/arith*.
-    std::size_t copy_temp = 0;       ///< CopyCell/AddCell only — do not park values here.
-    std::size_t work0 = 0;           ///< General temp (add RHS, compare operand, …).
-    std::size_t work1 = 0;           ///< General temp (compare RHS, div copy, …).
-    std::size_t work2 = 0;           ///< General temp (is_zero / invert_bool, …).
-    std::size_t arith_counter = 0;   ///< Mul loop count / div remainder / bitwise left copy.
-    std::size_t arith_operand = 0;   ///< Mul factor / div divisor / bitwise right copy.
-    std::size_t division_latch = 0;  ///< Div outer loop; bitwise current bit weight (`1 << bit`).
-    std::size_t bit_acc = 0;         ///< Bitwise `&` `|` `^` accumulator (avoids scratch aliases).
-    std::size_t condition_cell = 0;  ///< if/while/for condition (0/1).
-    std::size_t secondary_arm = 0;   ///< Else / short-circuit / compare / bitwise arm.
-    std::size_t zero_probe = 0;      ///< Disposable copy for zero-tests.
-    std::size_t break_flag = 0;      ///< Set by break; loop recheck clears condition.
-    std::size_t continue_flag = 0;   ///< Set by continue; skip rest of body, then step/recheck.
-    std::size_t statement_gate = 0;  ///< 1 while body stmts should still run (not broken/continued).
-    std::size_t index_flag = 0;      ///< Match flag in variable-index scan / bitwise left bit.
-    std::size_t dispatch_flag = 0;   ///< Nonzero while the call dispatch loop should run.
-    /// Absolute parking for scalar args while saving the active frame.
-    std::size_t arg_park_base = 0;
 };
-
-/// Assign every scratch cell from `base` upward, in declaration order.
-///
-/// Scratch cells are compiler temporaries, never source locals. Numbering them
-/// by hand invited aliasing bugs — two features quietly sharing one cell — so
-/// one counter assigns them and a test pins the numbering.
-void assign_scratch_cells(TapeLayout& tape, std::size_t base);
 
 /// One basic block in the call-stack dispatch loop.
 struct DispatchBlock {
@@ -99,6 +73,7 @@ struct LoweringContext {
     std::unordered_set<std::string> inlining;
     IrModule module;
     TapeLayout tape;
+    Scratch scratch;
     std::size_t frame_ptr = 0;
     /// Offset from `tape.arg_park_base` of the next free argument-parking cell.
     /// A call reserves its window *before* evaluating arguments, so a call

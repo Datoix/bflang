@@ -53,7 +53,7 @@ struct CallFrameGuard {
             ++scalar_count;
         }
     }
-    std::size_t park = context.tape.arg_park_base + context.arg_park_cursor;
+    std::size_t park = context.scratch.arg_park_base + context.arg_park_cursor;
     context.arg_park_cursor += scalar_count;
     for (std::size_t i = 0; i < callee.parameters.size(); ++i) {
         const Parameter& parameter = callee.parameters[i];

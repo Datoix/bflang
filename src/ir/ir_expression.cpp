@@ -22,34 +22,34 @@ bool LoweringContext::eval_compare(const Expression& expression,
                          "ordering compares require uint8 operands");
         return false;
     }
-    if (!eval_into(*expression.left, tape.work0)) {
+    if (!eval_into(*expression.left, scratch.work0)) {
         return false;
     }
-    if (!eval_into(*expression.right, tape.work1)) {
+    if (!eval_into(*expression.right, scratch.work1)) {
         return false;
     }
     switch (expression.kind) {
         case ExpressionKind::Equal:
-            subtract_into(tape.work1, tape.work0);
-            is_zero_into(tape.work0, dest_cell);
+            subtract_into(scratch.work1, scratch.work0);
+            is_zero_into(scratch.work0, dest_cell);
             return true;
         case ExpressionKind::NotEqual:
-            subtract_into(tape.work1, tape.work0);
-            is_zero_into(tape.work0, dest_cell);
+            subtract_into(scratch.work1, scratch.work0);
+            is_zero_into(scratch.work0, dest_cell);
             invert_bool(dest_cell);
             return true;
         case ExpressionKind::Less:
-            less_than_into(tape.work0, tape.work1, dest_cell);
+            less_than_into(scratch.work0, scratch.work1, dest_cell);
             return true;
         case ExpressionKind::Greater:
-            less_than_into(tape.work1, tape.work0, dest_cell);
+            less_than_into(scratch.work1, scratch.work0, dest_cell);
             return true;
         case ExpressionKind::LessEqual:
-            less_than_into(tape.work1, tape.work0, dest_cell);
+            less_than_into(scratch.work1, scratch.work0, dest_cell);
             invert_bool(dest_cell);
             return true;
         case ExpressionKind::GreaterEqual:
-            less_than_into(tape.work0, tape.work1, dest_cell);
+            less_than_into(scratch.work0, scratch.work1, dest_cell);
             invert_bool(dest_cell);
             return true;
         default:
@@ -84,13 +84,13 @@ bool LoweringContext::eval_compare(const Expression& expression,
             }
             return true;
         }
-        if (!eval_into(right, tape.work0)) {
+        if (!eval_into(right, scratch.work0)) {
             return false;
         }
         if (subtract) {
-            subtract_into(tape.work0, dest_cell);
+            subtract_into(scratch.work0, dest_cell);
         } else {
-            add_cell(tape.work0, dest_cell);
+            add_cell(scratch.work0, dest_cell);
         }
         return true;
     }
@@ -111,16 +111,16 @@ bool LoweringContext::eval_compare(const Expression& expression,
         if (!eval_into(left, product)) {
             return false;
         }
-        copy_cell(product, tape.arith_counter);  // before RHS eval clobbers product
-        if (!load_uint8(right, tape.arith_operand)) {
+        copy_cell(product, scratch.arith_counter);  // before RHS eval clobbers product
+        if (!load_uint8(right, scratch.arith_operand)) {
             return false;
         }
 
         set_immediate(product, 0);
-        go_to(tape.arith_counter);
+        go_to(scratch.arith_counter);
         loop_open();
-        add_cell(tape.arith_operand, product);
-        go_to(tape.arith_counter);
+        add_cell(scratch.arith_operand, product);
+        go_to(scratch.arith_counter);
         sub_immediate(1);
         loop_close();
 
@@ -155,21 +155,21 @@ bool LoweringContext::eval_compare(const Expression& expression,
         if (!eval_into(left, quot)) {
             return false;
         }
-        copy_cell(quot, tape.arith_counter);
-        if (!load_uint8(right, tape.arith_operand)) {
+        copy_cell(quot, scratch.arith_counter);
+        if (!load_uint8(right, scratch.arith_operand)) {
             return false;
         }
         set_immediate(quot, 0);
 
-        set_immediate(tape.division_latch, 1);
-        go_to(tape.division_latch);
+        set_immediate(scratch.division_latch, 1);
+        go_to(scratch.division_latch);
         loop_open();
         emit_division_iteration(quot);
-        go_to(tape.division_latch);
+        go_to(scratch.division_latch);
         loop_close();
 
         if (modulo) {
-            copy_cell(tape.arith_counter, dest_cell);
+            copy_cell(scratch.arith_counter, dest_cell);
         } else if (quot != dest_cell) {
             copy_cell(quot, dest_cell);
         }
@@ -182,23 +182,23 @@ void LoweringContext::take_lowest_bit_and_halve(std::size_t value_cell,
     // tick advances work1 (the half). Ends with LSB in bit_cell and value/2 in
     // value_cell. Scratch: work1, zero_probe, secondary_arm.
     set_immediate(bit_cell, 0);
-    set_immediate(tape.work1, 0);
+    set_immediate(scratch.work1, 0);
     go_to(value_cell);
     loop_open();
     sub_immediate(1);
     invert_bool(bit_cell);
-    copy_cell(bit_cell, tape.zero_probe);
-    is_zero_into(tape.zero_probe, tape.secondary_arm);
-    go_to(tape.secondary_arm);
+    copy_cell(bit_cell, scratch.zero_probe);
+    is_zero_into(scratch.zero_probe, scratch.secondary_arm);
+    go_to(scratch.secondary_arm);
     loop_open();
     clear();
-    go_to(tape.work1);
+    go_to(scratch.work1);
     add_immediate(1);
-    go_to(tape.secondary_arm);
+    go_to(scratch.secondary_arm);
     loop_close();
     go_to(value_cell);
     loop_close();
-    copy_cell(tape.work1, value_cell);
+    copy_cell(scratch.work1, value_cell);
 }
 
 bool LoweringContext::combine_bitwise_bits(ExpressionKind kind) {
@@ -206,38 +206,38 @@ bool LoweringContext::combine_bitwise_bits(ExpressionKind kind) {
     switch (kind) {
         case ExpressionKind::BitAnd: {
             // work0 = index_flag ? work0 : 0
-            set_immediate(tape.secondary_arm, 0);
-            go_to(tape.index_flag);
+            set_immediate(scratch.secondary_arm, 0);
+            go_to(scratch.index_flag);
             loop_open();
             clear();
-            copy_cell(tape.work0, tape.secondary_arm);
-            go_to(tape.index_flag);
+            copy_cell(scratch.work0, scratch.secondary_arm);
+            go_to(scratch.index_flag);
             loop_close();
-            copy_cell(tape.secondary_arm, tape.work0);
+            copy_cell(scratch.secondary_arm, scratch.work0);
             return true;
         }
         case ExpressionKind::BitOr: {
             // work0 = index_flag | work0
-            copy_cell(tape.index_flag, tape.secondary_arm);
-            go_to(tape.work0);
+            copy_cell(scratch.index_flag, scratch.secondary_arm);
+            go_to(scratch.work0);
             loop_open();
             clear();
-            set_immediate(tape.secondary_arm, 1);
-            go_to(tape.work0);
+            set_immediate(scratch.secondary_arm, 1);
+            go_to(scratch.work0);
             loop_close();
-            copy_cell(tape.secondary_arm, tape.work0);
+            copy_cell(scratch.secondary_arm, scratch.work0);
             return true;
         }
         case ExpressionKind::BitXor: {
             // work0 = index_flag XOR work0
-            copy_cell(tape.index_flag, tape.secondary_arm);
-            go_to(tape.work0);
+            copy_cell(scratch.index_flag, scratch.secondary_arm);
+            go_to(scratch.work0);
             loop_open();
             clear();
-            invert_bool(tape.secondary_arm);
-            go_to(tape.work0);
+            invert_bool(scratch.secondary_arm);
+            go_to(scratch.work0);
             loop_close();
-            copy_cell(tape.secondary_arm, tape.work0);
+            copy_cell(scratch.secondary_arm, scratch.work0);
             return true;
         }
         default:
@@ -246,11 +246,11 @@ bool LoweringContext::combine_bitwise_bits(ExpressionKind kind) {
 }
 
 void LoweringContext::add_bit_weight_if_set(std::size_t weight_cell) {
-    go_to(tape.work0);
+    go_to(scratch.work0);
     loop_open();
     clear();
-    add_cell(weight_cell, tape.bit_acc);
-    go_to(tape.work0);
+    add_cell(weight_cell, scratch.bit_acc);
+    go_to(scratch.work0);
     loop_close();
 }
 
@@ -282,27 +282,27 @@ void LoweringContext::add_bit_weight_if_set(std::size_t weight_cell) {
     }
 
     // Rebuild the byte bit-by-bit into bit_acc (safe if dest aliases scratches).
-    if (!eval_into(left, tape.bit_acc)) {
+    if (!eval_into(left, scratch.bit_acc)) {
         return false;
     }
-    copy_cell(tape.bit_acc, tape.arith_counter);
-    if (!load_uint8(right, tape.arith_operand)) {
+    copy_cell(scratch.bit_acc, scratch.arith_counter);
+    if (!load_uint8(right, scratch.arith_operand)) {
         return false;
     }
-    set_immediate(tape.bit_acc, 0);
+    set_immediate(scratch.bit_acc, 0);
 
     for (int bit = 0; bit < 8; ++bit) {
-        take_lowest_bit_and_halve(tape.arith_counter, tape.index_flag);
-        take_lowest_bit_and_halve(tape.arith_operand, tape.work0);
+        take_lowest_bit_and_halve(scratch.arith_counter, scratch.index_flag);
+        take_lowest_bit_and_halve(scratch.arith_operand, scratch.work0);
         if (!combine_bitwise_bits(expression.kind)) {
             return false;
         }
-        set_immediate(tape.division_latch,
+        set_immediate(scratch.division_latch,
                       static_cast<std::uint8_t>(1u << bit));
-        add_bit_weight_if_set(tape.division_latch);
+        add_bit_weight_if_set(scratch.division_latch);
     }
 
-    copy_cell(tape.bit_acc, dest_cell);
+    copy_cell(scratch.bit_acc, dest_cell);
     return true;
 }
 
@@ -329,12 +329,12 @@ bool LoweringContext::fold_shift_literals(ExpressionKind kind,
 }
 
 void LoweringContext::shift_left_one(std::size_t value_cell) {
-    copy_cell(value_cell, tape.work0);
-    add_cell(tape.work0, value_cell);
+    copy_cell(value_cell, scratch.work0);
+    add_cell(scratch.work0, value_cell);
 }
 
 void LoweringContext::shift_right_one(std::size_t value_cell) {
-    take_lowest_bit_and_halve(value_cell, tape.work0);
+    take_lowest_bit_and_halve(value_cell, scratch.work0);
 }
 
 bool LoweringContext::eval_shift(const Expression& expression,
@@ -350,11 +350,11 @@ bool LoweringContext::eval_shift(const Expression& expression,
     if (!eval_into(left, value_cell)) {
         return false;
     }
-    if (!load_uint8(right, tape.arith_counter)) {
+    if (!load_uint8(right, scratch.arith_counter)) {
         return false;
     }
 
-    go_to(tape.arith_counter);
+    go_to(scratch.arith_counter);
     loop_open();
     sub_immediate(1);
     if (expression.kind == ExpressionKind::ShiftLeft) {
@@ -362,7 +362,7 @@ bool LoweringContext::eval_shift(const Expression& expression,
     } else {
         shift_right_one(value_cell);
     }
-    go_to(tape.arith_counter);
+    go_to(scratch.arith_counter);
     loop_close();
 
     if (value_cell != dest_cell) {
@@ -384,10 +384,10 @@ bool LoweringContext::eval_bit_not(const Expression& expression,
     }
     // dest = 255 - dest (uint8 ones' complement). Park operand in work1 first —
     // dest may be work0.
-    copy_cell(dest_cell, tape.work1);
-    set_immediate(tape.work0, 255);
-    subtract_into(tape.work1, tape.work0);
-    copy_cell(tape.work0, dest_cell);
+    copy_cell(dest_cell, scratch.work1);
+    set_immediate(scratch.work0, 255);
+    subtract_into(scratch.work1, scratch.work0);
+    copy_cell(scratch.work0, dest_cell);
     return true;
 }
 
@@ -397,22 +397,22 @@ bool LoweringContext::eval_bit_not(const Expression& expression,
             return false;
         }
 
-        // tape.secondary_arm = (left != 0); dest cleared
-        set_immediate(tape.secondary_arm, 0);
+        // scratch.secondary_arm = (left != 0); dest cleared
+        set_immediate(scratch.secondary_arm, 0);
         go_to(dest_cell);
         loop_open();
         clear();
-        set_immediate(tape.secondary_arm, 1);
+        set_immediate(scratch.secondary_arm, 1);
         go_to(dest_cell);
         loop_close();
 
-        go_to(tape.secondary_arm);
+        go_to(scratch.secondary_arm);
         loop_open();
         clear();
         if (!eval_into(*expression.right, dest_cell)) {
             return false;
         }
-        go_to(tape.secondary_arm);
+        go_to(scratch.secondary_arm);
         loop_close();
         return true;
     }
@@ -423,17 +423,17 @@ bool LoweringContext::eval_bit_not(const Expression& expression,
             return false;
         }
 
-        // tape.secondary_arm = (left == 0)
-        copy_cell(dest_cell, tape.zero_probe);
-        is_zero_into(tape.zero_probe, tape.secondary_arm);
+        // scratch.secondary_arm = (left == 0)
+        copy_cell(dest_cell, scratch.zero_probe);
+        is_zero_into(scratch.zero_probe, scratch.secondary_arm);
 
-        go_to(tape.secondary_arm);
+        go_to(scratch.secondary_arm);
         loop_open();
         clear();
         if (!eval_into(*expression.right, dest_cell)) {
             return false;
         }
-        go_to(tape.secondary_arm);
+        go_to(scratch.secondary_arm);
         loop_close();
         return true;
     }
@@ -467,20 +467,20 @@ bool LoweringContext::eval_bit_not(const Expression& expression,
                              "variable index requires array length <= 256");
             return false;
         }
-        // Keep index in tape.zero_probe so we can still clear dest (may be tape.work0).
-        if (!eval_into(index, tape.zero_probe)) {
+        // Keep index in scratch.zero_probe so we can still clear dest (may be scratch.work0).
+        if (!eval_into(index, scratch.zero_probe)) {
             return false;
         }
         set_immediate(dest_cell, 0);
         for (std::size_t offset = 0; offset < binding->length; ++offset) {
-            copy_cell(tape.zero_probe, tape.work1);
-            set_immediate(tape.work2, static_cast<std::uint8_t>(offset));
-            subtract_into(tape.work2, tape.work1);
-            is_zero_into(tape.work1, tape.index_flag);
-            go_to(tape.index_flag);
+            copy_cell(scratch.zero_probe, scratch.work1);
+            set_immediate(scratch.work2, static_cast<std::uint8_t>(offset));
+            subtract_into(scratch.work2, scratch.work1);
+            is_zero_into(scratch.work1, scratch.index_flag);
+            go_to(scratch.index_flag);
             loop_open();
             copy_cell(binding->cell + offset, dest_cell);
-            go_to(tape.index_flag);
+            go_to(scratch.index_flag);
             clear();
             loop_close();
         }
@@ -504,8 +504,8 @@ bool LoweringContext::eval_bit_not(const Expression& expression,
                              "cannot assign to immutable variable");
             return false;
         }
-        // Value goes in tape.work0 — tape.copy_temp is the CopyCell temporary.
-        if (!eval_into(value, tape.work0)) {
+        // Value goes in scratch.work0 — scratch.copy_temp is the CopyCell temporary.
+        if (!eval_into(value, scratch.work0)) {
             return false;
         }
         if (is_byte_literal(index.kind)) {
@@ -514,7 +514,7 @@ bool LoweringContext::eval_bit_not(const Expression& expression,
                                  "array index out of bounds");
                 return false;
             }
-            copy_cell(tape.work0, binding->cell + index.uint8_value);
+            copy_cell(scratch.work0, binding->cell + index.uint8_value);
             return true;
         }
         if (binding->length > 256) {
@@ -522,21 +522,21 @@ bool LoweringContext::eval_bit_not(const Expression& expression,
                              "variable index requires array length <= 256");
             return false;
         }
-        // Hold the value in tape.condition_cell (idle between statements). Do not park it in
-        // tape.copy_temp — CopyCell uses tape.copy_temp as its temporary and would corrupt it.
-        copy_cell(tape.work0, tape.condition_cell);
-        if (!eval_into(index, tape.zero_probe)) {
+        // Hold the value in scratch.condition_cell (idle between statements). Do not park it in
+        // scratch.copy_temp — CopyCell uses scratch.copy_temp as its temporary and would corrupt it.
+        copy_cell(scratch.work0, scratch.condition_cell);
+        if (!eval_into(index, scratch.zero_probe)) {
             return false;
         }
         for (std::size_t offset = 0; offset < binding->length; ++offset) {
-            copy_cell(tape.zero_probe, tape.work1);
-            set_immediate(tape.work2, static_cast<std::uint8_t>(offset));
-            subtract_into(tape.work2, tape.work1);
-            is_zero_into(tape.work1, tape.index_flag);
-            go_to(tape.index_flag);
+            copy_cell(scratch.zero_probe, scratch.work1);
+            set_immediate(scratch.work2, static_cast<std::uint8_t>(offset));
+            subtract_into(scratch.work2, scratch.work1);
+            is_zero_into(scratch.work1, scratch.index_flag);
+            go_to(scratch.index_flag);
             loop_open();
-            copy_cell(tape.condition_cell, binding->cell + offset);
-            go_to(tape.index_flag);
+            copy_cell(scratch.condition_cell, binding->cell + offset);
+            go_to(scratch.index_flag);
             clear();
             loop_close();
         }
@@ -620,12 +620,12 @@ bool LoweringContext::eval_into(const Expression& expression, std::size_t dest_c
             if (!eval_into(*expression.right, dest_cell)) {
                 return false;
             }
-            // dest = 0 - dest (uint8 wrap). Keep operand in tape.work1 first —
-            // dest may be tape.work0.
-            copy_cell(dest_cell, tape.work1);
-            set_immediate(tape.work0, 0);
-            subtract_into(tape.work1, tape.work0);
-            copy_cell(tape.work0, dest_cell);
+            // dest = 0 - dest (uint8 wrap). Keep operand in scratch.work1 first —
+            // dest may be scratch.work0.
+            copy_cell(dest_cell, scratch.work1);
+            set_immediate(scratch.work0, 0);
+            subtract_into(scratch.work1, scratch.work0);
+            copy_cell(scratch.work0, dest_cell);
             return true;
         }
         case ExpressionKind::Not: {

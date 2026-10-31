@@ -9,18 +9,18 @@ namespace {
 void emit_if_dispatch_block_equals(LoweringContext& context,
                                    std::size_t dispatch_block_id,
                                    const std::vector<IrInstruction>& body) {
-    context.copy_cell(context.tape.fn_id_cell, context.tape.work0);
+    context.copy_cell(context.tape.fn_id_cell, context.scratch.work0);
     if (dispatch_block_id > 0) {
-        context.go_to(context.tape.work0);
+        context.go_to(context.scratch.work0);
         context.sub_immediate(static_cast<std::uint8_t>(dispatch_block_id));
     }
-    context.is_zero_into(context.tape.work0, context.tape.work1);
-    context.go_to(context.tape.work1);
+    context.is_zero_into(context.scratch.work0, context.scratch.work1);
+    context.go_to(context.scratch.work1);
     context.loop_open();
     for (const IrInstruction& instruction : body) {
         context.emit(instruction);
     }
-    context.go_to(context.tape.work1);
+    context.go_to(context.scratch.work1);
     context.clear();
     context.loop_close();
 }
@@ -35,23 +35,23 @@ void LoweringContext::set_next_dispatch_block(std::size_t dispatch_block_id) {
 void LoweringContext::branch_on_condition_cell(std::size_t when_nonzero_block,
                                                std::size_t when_zero_block) {
     set_next_dispatch_block(when_zero_block);
-    go_to(tape.condition_cell);
+    go_to(scratch.condition_cell);
     loop_open();
     set_next_dispatch_block(when_nonzero_block);
-    go_to(tape.condition_cell);
+    go_to(scratch.condition_cell);
     clear();
     loop_close();
 }
 
 void LoweringContext::emit_dispatch_loop() {
-    copy_cell(tape.fn_id_cell, tape.dispatch_flag);
-    go_to(tape.dispatch_flag);
+    copy_cell(tape.fn_id_cell, scratch.dispatch_flag);
+    go_to(scratch.dispatch_flag);
     loop_open();
     for (const DispatchBlock& block : dispatch_blocks) {
         emit_if_dispatch_block_equals(*this, block.id, block.instructions);
     }
-    copy_cell(tape.fn_id_cell, tape.dispatch_flag);
-    go_to(tape.dispatch_flag);
+    copy_cell(tape.fn_id_cell, scratch.dispatch_flag);
+    go_to(scratch.dispatch_flag);
     loop_close();
 }
 

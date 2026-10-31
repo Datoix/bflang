@@ -78,6 +78,7 @@ std::optional<IrModule> lower_to_ir(const Program& program,
         stack_base + kMaxCallDepth * frame_stride;
 
     TapeLayout tape{};
+    Scratch scratch{};
     tape.result_cell = 0;
     tape.frame_base = frame_base;
     tape.frame_stride = frame_stride;
@@ -86,14 +87,15 @@ std::optional<IrModule> lower_to_ir(const Program& program,
     tape.fn_id_cell = fn_id_cell;
     tape.return_cell = return_cell;
     tape.stack_base = stack_base;
-    assign_scratch_cells(tape, scratch_base);
+    assign_scratch_cells(scratch, scratch_base);
 
     LoweringContext lowering{diagnostics, program, std::move(functions)};
     lowering.locals = planned;
     lowering.recursive_functions = recursive;
     lowering.tape = tape;
+    lowering.scratch = scratch;
     lowering.frame_ptr = frame_base;
-    lowering.module.scratch_cell = tape.copy_temp;
+    lowering.module.scratch_cell = scratch.copy_temp;
     lowering.module.depth_cell = tape.depth_cell;
     lowering.module.fn_id_cell = tape.fn_id_cell;
     lowering.module.return_cell = tape.return_cell;

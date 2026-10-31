@@ -72,25 +72,25 @@ void LoweringContext::subtract_into(std::size_t amount_cell, std::size_t target)
     }
 
 void LoweringContext::is_zero_into(std::size_t cell, std::size_t dest) {
-        set_immediate(tape.work2, 1);
+        set_immediate(scratch.work2, 1);
         go_to(cell);
         loop_open();
-        set_immediate(tape.work2, 0);
+        set_immediate(scratch.work2, 0);
         go_to(cell);
         clear();
         loop_close();
-        copy_cell(tape.work2, dest);
+        copy_cell(scratch.work2, dest);
     }
 
 void LoweringContext::invert_bool(std::size_t cell) {
-        set_immediate(tape.work2, 1);
+        set_immediate(scratch.work2, 1);
         go_to(cell);
         loop_open();
-        set_immediate(tape.work2, 0);
+        set_immediate(scratch.work2, 0);
         go_to(cell);
         clear();
         loop_close();
-        copy_cell(tape.work2, cell);
+        copy_cell(scratch.work2, cell);
     }
 
 [[nodiscard]] bool LoweringContext::load_uint8(const Expression& expression,
@@ -103,39 +103,39 @@ void LoweringContext::invert_bool(std::size_t cell) {
     }
 
 [[nodiscard]] std::size_t LoweringContext::arith_dest_cell(std::size_t preferred) const {
-        if (preferred == tape.copy_temp || preferred == tape.arith_counter ||
-            preferred == tape.arith_operand || preferred == tape.division_latch ||
-            preferred == tape.bit_acc) {
-            return tape.condition_cell;
+        if (preferred == scratch.copy_temp || preferred == scratch.arith_counter ||
+            preferred == scratch.arith_operand || preferred == scratch.division_latch ||
+            preferred == scratch.bit_acc) {
+            return scratch.condition_cell;
         }
         return preferred;
     }
 
 void LoweringContext::emit_division_iteration(std::size_t quot_cell) {
-        // rem_lt_div = (tape.arith_counter < tape.arith_operand); less_than_into destroys its inputs.
-        copy_cell(tape.arith_counter, tape.work0);
-        copy_cell(tape.arith_operand, tape.work1);
-        less_than_into(tape.work0, tape.work1, tape.zero_probe);
+        // rem_lt_div = (scratch.arith_counter < scratch.arith_operand); less_than_into destroys its inputs.
+        copy_cell(scratch.arith_counter, scratch.work0);
+        copy_cell(scratch.arith_operand, scratch.work1);
+        less_than_into(scratch.work0, scratch.work1, scratch.zero_probe);
 
         // if (rem < div) stop; else rem -= div, ++quot
-        set_immediate(tape.index_flag, 1);
+        set_immediate(scratch.index_flag, 1);
 
-        go_to(tape.zero_probe);
+        go_to(scratch.zero_probe);
         loop_open();
         clear();
-        set_immediate(tape.index_flag, 0);
-        set_immediate(tape.division_latch, 0);
-        go_to(tape.zero_probe);
+        set_immediate(scratch.index_flag, 0);
+        set_immediate(scratch.division_latch, 0);
+        go_to(scratch.zero_probe);
         loop_close();
 
-        go_to(tape.index_flag);
+        go_to(scratch.index_flag);
         loop_open();
         clear();
-        copy_cell(tape.arith_operand, tape.work1);
-        subtract_into(tape.work1, tape.arith_counter);
+        copy_cell(scratch.arith_operand, scratch.work1);
+        subtract_into(scratch.work1, scratch.arith_counter);
         go_to(quot_cell);
         add_immediate(1);
-        go_to(tape.index_flag);
+        go_to(scratch.index_flag);
         loop_close();
     }
 
@@ -144,27 +144,27 @@ void LoweringContext::less_than_into(std::size_t a_cell, std::size_t b_cell,
         set_immediate(dest, 0);
         go_to(b_cell);
         loop_open();
-        copy_cell(a_cell, tape.zero_probe);
-        is_zero_into(tape.zero_probe, tape.work2);
+        copy_cell(a_cell, scratch.zero_probe);
+        is_zero_into(scratch.zero_probe, scratch.work2);
 
-        set_immediate(tape.secondary_arm, 1);
-        go_to(tape.work2);
+        set_immediate(scratch.secondary_arm, 1);
+        go_to(scratch.work2);
         loop_open();
-        set_immediate(tape.secondary_arm, 0);
+        set_immediate(scratch.secondary_arm, 0);
         set_immediate(dest, 1);
         go_to(b_cell);
         clear();
-        go_to(tape.work2);
+        go_to(scratch.work2);
         clear();
         loop_close();
 
-        go_to(tape.secondary_arm);
+        go_to(scratch.secondary_arm);
         loop_open();
         go_to(a_cell);
         sub_immediate(1);
         go_to(b_cell);
         sub_immediate(1);
-        go_to(tape.secondary_arm);
+        go_to(scratch.secondary_arm);
         clear();
         loop_close();
 
