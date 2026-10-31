@@ -50,6 +50,7 @@ bool LoweringContext::lower_stack_function_body(
 
     for (const Parameter& parameter : function.parameters) {
         if (parameter.type != TypeName::Uint8 &&
+            parameter.type != TypeName::Uint16 &&
             parameter.type != TypeName::Bool) {
             emit_error("unsupported parameter type");
             frames.end_block();
@@ -57,7 +58,8 @@ bool LoweringContext::lower_stack_function_body(
             return false;
         }
         locals[parameter.name] = LocalBinding{
-            frames.frame_ptr++, 1, parameter.is_mutable, false, parameter.type};
+            frames.frame_ptr, 1, parameter.is_mutable, false, parameter.type};
+        frames.frame_ptr += cells_for_type(parameter.type);
     }
     if (!plan_callee_locals(function.statements)) {
         frames.end_block();
@@ -93,7 +95,7 @@ bool LoweringContext::lower_stack_function_body(
         return true;
     }
 
-    if (!eval_into(function.result, tape.return_cell)) {
+    if (!eval_into_as(function.result, tape.return_cell, function.return_type)) {
         frames.end_block();
         inside_stack_function = false;
         return false;

@@ -9,8 +9,9 @@
 namespace bflang {
 namespace {
 
-constexpr std::array<std::pair<TokenKind, TypeName>, 3> kTypeKeywords{{
+constexpr std::array<std::pair<TokenKind, TypeName>, 4> kTypeKeywords{{
     {TokenKind::KwUint8, TypeName::Uint8},
+    {TokenKind::KwUint16, TypeName::Uint16},
     {TokenKind::KwVoid, TypeName::Void},
     {TokenKind::KwBool, TypeName::Bool},
 }};
@@ -284,13 +285,13 @@ std::optional<Expression> Parser::parse_integer_literal() {
     const auto* first = literal.text.data();
     const auto* last = first + literal.text.size();
     const auto result = std::from_chars(first, last, value);
-    if (result.ec != std::errc{} || result.ptr != last || value > 255) {
-        error_at(literal, "uint8 literal out of range (0..255)");
+    if (result.ec != std::errc{} || result.ptr != last || value > 65535U) {
+        error_at(literal, "integer literal out of range (0..65535)");
         return std::nullopt;
     }
     return Expression{
         .kind = ExpressionKind::IntegerLiteral,
-        .value = static_cast<std::uint8_t>(value),
+        .value = value,
     };
 }
 

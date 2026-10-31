@@ -15,6 +15,7 @@ add_executable(bflang_tests
     codegen/calls_tests.cpp
     codegen/examples_tests.cpp
     codegen/inlining_tests.cpp
+    codegen/uint16_tests.cpp
 )
 
 # `tests/support/*.hpp` is included as `"support/..."` from every test file.

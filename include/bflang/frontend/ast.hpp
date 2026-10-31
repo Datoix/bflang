@@ -14,6 +14,7 @@ namespace bflang {
 
 enum class TypeName {
     Uint8,
+    Uint16,  ///< Two little-endian tape cells: `lo`, then `hi`.
     Void,
     Bool,
 };

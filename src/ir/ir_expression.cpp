@@ -11,6 +11,10 @@ bool LoweringContext::eval_compare(const Expression& expression,
     if (!expression.left || !expression.right) {
         return false;
     }
+    // Two-cell operands compare through the pair helpers.
+    if (holds_uint16(*expression.left) || holds_uint16(*expression.right)) {
+        return eval_uint16_compare(expression, dest_cell);
+    }
     const bool ordering =
         expression.kind == ExpressionKind::Less ||
         expression.kind == ExpressionKind::LessEqual ||
@@ -60,6 +64,12 @@ bool LoweringContext::eval_compare(const Expression& expression,
                                        std::size_t dest_cell, bool subtract) {
         const Expression& left = *expression.left;
         const Expression& right = *expression.right;
+
+        // A two-cell operand cannot be combined in a byte context.
+        if (holds_uint16(left) || holds_uint16(right)) {
+            emit_error("uint16 arithmetic requires a uint16 destination");
+            return false;
+        }
 
         if (is_numeric_literal(left.kind) && is_numeric_literal(right.kind)) {
             const std::uint8_t value =
@@ -588,7 +598,12 @@ bool LoweringContext::eval_into(const Expression& expression, std::size_t dest_c
     switch (expression.kind) {
         case ExpressionKind::IntegerLiteral:
         case ExpressionKind::CharLiteral:
-            emitter.set_immediate(dest_cell, expression.value);
+            if (expression.value > 255U) {
+                emit_error("integer literal out of range for uint8 (0..255)");
+                return false;
+            }
+            emitter.set_immediate(dest_cell,
+                                  static_cast<std::uint8_t>(expression.value));
             return true;
         case ExpressionKind::BoolLiteral:
             emitter.set_immediate(dest_cell, expression.bool_value ? 1 : 0);
@@ -600,6 +615,10 @@ bool LoweringContext::eval_into(const Expression& expression, std::size_t dest_c
             }
             if (binding->is_array) {
                 emit_error("array value requires an index");
+                return false;
+            }
+            if (binding->type == TypeName::Uint16) {
+                emit_error("uint16 value requires a uint16 context");
                 return false;
             }
             emitter.copy_cell(binding->cell, dest_cell);

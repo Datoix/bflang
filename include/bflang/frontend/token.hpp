@@ -20,6 +20,7 @@ enum class TokenKind {
     KwFun,
     KwEnd,
     KwUint8,
+    KwUint16,
     KwVoid,
     KwBool,
     KwMut,

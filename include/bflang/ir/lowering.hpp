@@ -31,6 +31,11 @@ struct LocalBinding {
     TypeName type = TypeName::Uint8;
 };
 
+/// Tape cells one scalar of `type` occupies. Arrays use their element count.
+[[nodiscard]] constexpr std::size_t cells_for_type(TypeName type) {
+    return type == TypeName::Uint16 ? 2 : 1;
+}
+
 
 [[nodiscard]] bool is_numeric_literal(ExpressionKind kind);
 
@@ -101,6 +106,34 @@ struct LoweringContext {
         const std::string& name);
     /// Report an error at `current_location`.
     void emit_error(std::string_view message);
+
+    // ----- uint16 (two-cell) values ----------------------------------------
+    //
+    // A `uint16` lives in two little-endian cells: `lo`, then `hi`.
+
+    /// Evaluate `expression` into a destination of type `type`. This is the
+    /// typed entry point: it decides how many cells the value needs and rejects
+    /// narrowing. `uint8` destinations behave exactly like `eval_into`.
+    [[nodiscard]] bool eval_into_as(const Expression& expression,
+                                    std::size_t dest_cell, TypeName type);
+    /// True when the expression's value occupies two cells.
+    [[nodiscard]] bool holds_uint16(const Expression& expression);
+    void copy_uint16(std::size_t from_cell, std::size_t to_cell);
+    void set_uint16_immediate(std::size_t dest_cell, std::uint32_t value);
+    /// `dest_cell` pair = byte in `source_cell`, high byte cleared.
+    void zero_extend_into(std::size_t source_cell, std::size_t dest_cell);
+    /// `dest_cell` (bool) = 1 when both cells of the pair are zero.
+    void zero_uint16_into(std::size_t value_cell, std::size_t dest_cell);
+    /// `dest_cell` pair += or -= `source_cell` pair (mod 65536).
+    void uint16_add_into(std::size_t dest_cell, std::size_t source_cell);
+    void uint16_subtract_into(std::size_t dest_cell, std::size_t source_cell);
+    /// `dest_cell` (bool) = dest || flag.
+    void or_flag_into(std::size_t flag_cell, std::size_t dest_cell);
+    [[nodiscard]] bool eval_uint16_add_or_sub(const Expression& expression,
+                                              std::size_t dest_cell,
+                                              bool subtract);
+    [[nodiscard]] bool eval_uint16_compare(const Expression& expression,
+                                           std::size_t dest_cell);
     [[nodiscard]] bool is_uint8_operand(const Expression& expression);
     [[nodiscard]] bool expression_ok(const Expression& expression);
     [[nodiscard]] bool eval_into(const Expression& expression,

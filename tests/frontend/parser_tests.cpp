@@ -75,8 +75,14 @@ TEST_CASE("parser rejects missing end", "[frontend][parser]") {
     CHECK(parse_fails("fun main() -> uint8\n1"));
 }
 
-TEST_CASE("parser rejects uint8 literal above 255", "[frontend][parser]") {
-    CHECK(parse_fails("fun main() -> uint8\n256\nend"));
+TEST_CASE("parser accepts integer literals up to 65535", "[frontend][parser]") {
+    // The literal is untyped at parse time: 256 is a valid uint16 value even in
+    // a uint8 function, where lowering then reports the range error.
+    const auto ast = parse_ok("fun main() -> uint8\n65535\nend");
+    CHECK(ast->functions[0].result.kind == bflang::ExpressionKind::IntegerLiteral);
+    CHECK(ast->functions[0].result.value == 65535U);
+
+    CHECK(parse_fails("fun main() -> uint8\n65536\nend"));
 }
 
 TEST_CASE("parser accepts void return type in header", "[frontend][parser]") {

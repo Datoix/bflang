@@ -16,6 +16,7 @@ constexpr std::pair<std::string_view, TokenKind> kKeywords[]{
     {"fun", TokenKind::KwFun},
     {"end", TokenKind::KwEnd},
     {"uint8", TokenKind::KwUint8},
+    {"uint16", TokenKind::KwUint16},
     {"void", TokenKind::KwVoid},
     {"bool", TokenKind::KwBool},
     {"mut", TokenKind::KwMut},

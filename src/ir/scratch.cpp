@@ -23,6 +23,13 @@ void assign_scratch_cells(Scratch& scratch, std::size_t base) {
     scratch.statement_gate = next++;
     scratch.index_flag = next++;
     scratch.dispatch_flag = next++;
+    scratch.u16_left_lo = next++;
+    scratch.u16_left_hi = next++;
+    scratch.u16_right_lo = next++;
+    scratch.u16_right_hi = next++;
+    scratch.u16_flag_a = next++;
+    scratch.u16_flag_b = next++;
+    scratch.u16_flag_c = next++;
     scratch.arg_park_base = next++;
 }
 
