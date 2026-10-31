@@ -12,7 +12,11 @@ bool is_byte_literal(ExpressionKind kind) {
 }
 
 void LoweringContext::emit(IrInstruction instruction) {
-        module.instructions.push_back(instruction);
+        if (block_sink != nullptr) {
+            block_sink->push_back(instruction);
+        } else {
+            module.instructions.push_back(instruction);
+        }
     }
 
 void LoweringContext::go_to(std::size_t cell) {

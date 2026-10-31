@@ -7,6 +7,18 @@ fun bump(mut uint8[3] xs) -> void
     xs[0] = xs[0] + 1;
 end
 
+// Bounded stack recursion (acyclic helpers like add1 stay inlined).
+fun sum_to(uint8 n) -> uint8
+    mut uint8 r = 0;
+    if n == 0
+        r = 0;
+    else
+        mut uint8 t = sum_to(n - 1);
+        r = t + n;
+    end
+    r
+end
+
 fun main() -> uint8
     mut uint8[3] digits = [1, 2, 3];
     mut uint8 i = 0;
@@ -27,6 +39,8 @@ fun main() -> uint8
     // skip k==0; add digits[1]=2; break — acc=2; minus 1 → 1; add1 → 2; *4/2 → 4
     acc = acc - 1;
     acc = add1(acc);
+    // sum_to(0) is 0 — showcase recursion without changing the result
+    acc = acc + sum_to(0);
     // * / % and parenthesized nesting
     acc = (acc * 4) / 2;
     acc = acc % 5;

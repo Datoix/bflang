@@ -361,13 +361,65 @@ end)");
     CHECK(result.stdout_text == "x");
 }
 
-TEST_CASE("codegen rejects recursion", "[codegen]") {
-    CHECK(compile_fails(R"(fun boom(uint8 x) -> uint8
-    boom(x)
+TEST_CASE("codegen factorial recursion", "[codegen]") {
+    CHECK(run_main_literal(R"(fun fact(uint8 n) -> uint8
+    mut uint8 r = 1;
+    if n == 0
+        r = 1;
+    else
+        mut uint8 t = fact(n - 1);
+        r = t * n;
+    end
+    r
 end
 fun main() -> uint8
-    boom(1)
-end)"));
+    fact(5)
+end)") == 120);
+}
+
+TEST_CASE("codegen mutual recursion", "[codegen]") {
+    CHECK(run_main_literal(R"(fun even(uint8 n) -> uint8
+    mut uint8 r = 0;
+    if n == 0
+        r = 1;
+    else
+        r = odd(n - 1);
+    end
+    r
+end
+fun odd(uint8 n) -> uint8
+    mut uint8 r = 0;
+    if n == 0
+        r = 0;
+    else
+        r = even(n - 1);
+    end
+    r
+end
+fun main() -> uint8
+    even(4)
+end)") == 1);
+}
+
+TEST_CASE("codegen fibonacci recursion", "[codegen]") {
+    CHECK(run_main_literal(R"(fun fib(uint8 n) -> uint8
+    mut uint8 r = 0;
+    if n == 0
+        r = 0;
+    else
+        if n == 1
+            r = 1;
+        else
+            mut uint8 a = fib(n - 1);
+            mut uint8 b = fib(n - 2);
+            r = a + b;
+        end
+    end
+    r
+end
+fun main() -> uint8
+    fib(7)
+end)") == 13);
 }
 
 TEST_CASE("codegen loads array with variable index", "[codegen]") {
@@ -681,4 +733,10 @@ TEST_CASE("codegen runs examples/demo/sieve.bfl", "[codegen]") {
     const auto result = run_source_file("examples/demo/sieve.bfl");
     CHECK(result.cell0 == 10);
     CHECK(result.stdout_text == "2 3 5 7 11 13 17 19 23 29 \n");
+}
+
+TEST_CASE("codegen runs examples/demo/factorial.bfl", "[codegen]") {
+    const auto result = run_source_file("examples/demo/factorial.bfl");
+    CHECK(result.cell0 == 120);
+    CHECK(result.stdout_text == "120\n");
 }

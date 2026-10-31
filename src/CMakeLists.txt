@@ -8,6 +8,8 @@ add_library(bflang
     ir/ir_statement.cpp
     ir/ir_call.cpp
     ir/ir_plan.cpp
+    ir/ir_frame.cpp
+    ir/ir_dispatch.cpp
     codegen/brainfuck.cpp
     compile.cpp
     bf/interpreter.cpp

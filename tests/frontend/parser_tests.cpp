@@ -127,9 +127,10 @@ TEST_CASE("parser accepts examples/minimal.bfl from disk", "[frontend][parser]")
     const std::string source =
         read_file(std::string{BFLANG_SOURCE_DIR} + "/examples/minimal.bfl");
     const auto ast = parse_ok(source);
-    REQUIRE(ast->functions.size() == 3);
+    REQUIRE(ast->functions.size() == 4);
     CHECK(ast->functions[0].name == "add1");
     CHECK(ast->functions[1].name == "bump");
+    CHECK(ast->functions[2].name == "sum_to");
     CHECK(ast->functions.back().name == "main");
     CHECK(ast->functions.back().result.kind == bflang::ExpressionKind::Variable);
     CHECK(ast->functions.back().result.name == "acc");
@@ -141,6 +142,7 @@ TEST_CASE("parser accepts examples/demo programs from disk",
              "examples/demo/fibonacci.bfl",
              "examples/demo/bubble_sort.bfl",
              "examples/demo/sieve.bfl",
+             "examples/demo/factorial.bfl",
          }) {
         const auto ast =
             parse_ok(read_file(std::string{BFLANG_SOURCE_DIR} + "/" + relative));

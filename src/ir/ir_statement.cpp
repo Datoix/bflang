@@ -26,6 +26,10 @@ namespace bflang {
                              "cannot assign to immutable variable");
             return false;
         }
+        if (statement.expression.kind == ExpressionKind::Call) {
+            return lower_call_binding(statement.expression, binding->cell,
+                                      false);
+        }
         return eval_into(statement.expression, binding->cell);
     }
 
@@ -61,12 +65,78 @@ namespace bflang {
                              "only uint8 and bool locals are supported");
             return false;
         }
+        if (statement.expression.kind == ExpressionKind::Call) {
+            return lower_call_binding(statement.expression, binding->cell,
+                                      false);
+        }
         return eval_into(statement.expression, binding->cell);
     }
 
 bool LoweringContext::lower_while(
     const Expression& condition, const std::vector<Statement>& body,
     const std::function<bool()>* after_body) {
+        if (inside_stack_function) {
+            const std::size_t header_id = allocate_block_id();
+            const std::size_t body_id = allocate_block_id();
+            const std::size_t exit_id = allocate_block_id();
+
+            set_immediate(tape.fn_id_cell,
+                          static_cast<std::uint8_t>(header_id));
+            end_block();
+
+            begin_block(header_id);
+            if (!eval_into(condition, tape.condition_cell)) {
+                return false;
+            }
+            set_immediate(tape.fn_id_cell, static_cast<std::uint8_t>(exit_id));
+            go_to(tape.condition_cell);
+            loop_open();
+            set_immediate(tape.fn_id_cell, static_cast<std::uint8_t>(body_id));
+            go_to(tape.condition_cell);
+            clear();
+            loop_close();
+            end_block();
+
+            begin_block(body_id);
+            ++loop_depth;
+            if (!lower_statements(body)) {
+                --loop_depth;
+                return false;
+            }
+            --loop_depth;
+
+            // break → exit; else step + continue → header
+            set_immediate(tape.fn_id_cell, static_cast<std::uint8_t>(header_id));
+            go_to(tape.break_flag);
+            loop_open();
+            set_immediate(tape.fn_id_cell, static_cast<std::uint8_t>(exit_id));
+            set_immediate(tape.continue_flag, 0);
+            go_to(tape.break_flag);
+            clear();
+            loop_close();
+
+            // If still heading to header, run for-step (if any).
+            copy_cell(tape.fn_id_cell, tape.work0);
+            go_to(tape.work0);
+            sub_immediate(static_cast<std::uint8_t>(header_id));
+            is_zero_into(tape.work0, tape.work1);
+            go_to(tape.work1);
+            loop_open();
+            if (after_body != nullptr && !(*after_body)()) {
+                return false;
+            }
+            set_immediate(tape.continue_flag, 0);
+            go_to(tape.work1);
+            clear();
+            loop_close();
+            end_block();
+
+            begin_block(exit_id);
+            set_immediate(tape.break_flag, 0);
+            set_immediate(tape.continue_flag, 0);
+            return true;
+        }
+
         if (!eval_into(condition, tape.condition_cell)) {
             return false;
         }
@@ -80,7 +150,6 @@ bool LoweringContext::lower_while(
         --loop_depth;
 
         // break_flag: clear cond (exit). Else (incl. continue): step + re-eval.
-        // continue_flag does not clear cond — nearest loop just rechecks.
         set_immediate(tape.secondary_arm, 1);
         go_to(tape.break_flag);
         loop_open();
@@ -110,6 +179,43 @@ bool LoweringContext::lower_while(
     }
 
 [[nodiscard]] bool LoweringContext::lower_if(const Statement& statement) {
+        if (inside_stack_function) {
+            // Branch via fn_id so recursive calls inside arms do not split
+            // across a Brainfuck loop's `[` / `]`.
+            if (!eval_into(statement.condition, tape.condition_cell)) {
+                return false;
+            }
+            const std::size_t then_id = allocate_block_id();
+            const std::size_t else_id = allocate_block_id();
+            const std::size_t join_id = allocate_block_id();
+
+            set_immediate(tape.fn_id_cell, static_cast<std::uint8_t>(else_id));
+            go_to(tape.condition_cell);
+            loop_open();
+            set_immediate(tape.fn_id_cell, static_cast<std::uint8_t>(then_id));
+            go_to(tape.condition_cell);
+            clear();
+            loop_close();
+            end_block();
+
+            begin_block(then_id);
+            if (!lower_statements(statement.then_body)) {
+                return false;
+            }
+            set_immediate(tape.fn_id_cell, static_cast<std::uint8_t>(join_id));
+            end_block();
+
+            begin_block(else_id);
+            if (!lower_statements(statement.else_body)) {
+                return false;
+            }
+            set_immediate(tape.fn_id_cell, static_cast<std::uint8_t>(join_id));
+            end_block();
+
+            begin_block(join_id);
+            return true;
+        }
+
         if (!eval_into(statement.condition, tape.condition_cell)) {
             return false;
         }
@@ -272,7 +378,8 @@ bool LoweringContext::lower_statement(const Statement& statement) {
         case StatementKind::Continue:
             return lower_continue();
         case StatementKind::ExpressionStatement:
-            return eval_call(statement.expression, tape.copy_temp, true);
+            return lower_call_binding(statement.expression, tape.copy_temp,
+                                      true);
     }
     return false;
 }
