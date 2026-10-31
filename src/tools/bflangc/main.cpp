@@ -32,7 +32,14 @@ void print_usage(std::ostream& out) {
         bflang::compile_to_brainfuck(buffer.str(), path, diagnostics);
     if (!bf) {
         for (const auto& item : diagnostics.items()) {
-            std::cerr << path << ": " << item.message << '\n';
+            // Print the diagnostic's own position when it has one; fall back to
+            // the CLI argument for messages raised before/without a location.
+            if (item.location.file.empty()) {
+                std::cerr << path << ": " << item.message << '\n';
+                continue;
+            }
+            std::cerr << item.location.file << ':' << item.location.line << ':'
+                      << item.location.column << ": " << item.message << '\n';
         }
         return 1;
     }

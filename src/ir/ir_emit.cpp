@@ -11,6 +11,10 @@ bool is_byte_literal(ExpressionKind kind) {
            kind == ExpressionKind::CharLiteral;
 }
 
+void LoweringContext::emit_error(std::string_view message) {
+    diagnostics.emit(DiagnosticSeverity::Error, current_location, message);
+}
+
 void LoweringContext::is_zero_into(std::size_t cell, std::size_t dest) {
         emitter.set_immediate(scratch.work2, 1);
         emitter.go_to(cell);
@@ -116,8 +120,7 @@ void LoweringContext::less_than_into(std::size_t a_cell, std::size_t b_cell,
         const std::string& name) {
         const auto it = locals.find(name);
         if (it == locals.end()) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "unknown variable");
+            emit_error("unknown variable");
             return std::nullopt;
         }
         return it->second;

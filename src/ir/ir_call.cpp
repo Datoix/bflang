@@ -77,20 +77,17 @@ bool LoweringContext::bind_call_argument(const Parameter& parameter,
                                          std::size_t park_cell) {
     if (parameter.array_length > 0) {
         if (argument.kind != ExpressionKind::Variable) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "array argument must be an array name");
+            emit_error("array argument must be an array name");
             return false;
         }
         const auto binding = lookup_binding(argument.name);
         if (!binding || !binding->is_array ||
             binding->length != parameter.array_length) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "array argument length mismatch");
+            emit_error("array argument length mismatch");
             return false;
         }
         if (parameter.is_mutable && !binding->is_mutable) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "cannot pass immutable array as mut");
+            emit_error("cannot pass immutable array as mut");
             return false;
         }
         locals[parameter.name] = LocalBinding{
@@ -101,8 +98,7 @@ bool LoweringContext::bind_call_argument(const Parameter& parameter,
 
     if (parameter.type != TypeName::Uint8 &&
         parameter.type != TypeName::Bool) {
-        diagnostics.emit(DiagnosticSeverity::Error, {},
-                         "unsupported parameter type");
+        emit_error("unsupported parameter type");
         return false;
     }
     // The value already sits in `park_cell`. Copy it down and only then publish
@@ -137,15 +133,14 @@ bool LoweringContext::plan_callee_locals(
         if (statement.kind == StatementKind::Declaration ||
             statement.kind == StatementKind::For) {
             if (locals.contains(statement.name)) {
-                diagnostics.emit(DiagnosticSeverity::Error, {},
-                                 "variable already declared");
+                emit_error("variable already declared");
                 return false;
             }
             // Same rules as `main`; keeping one copy is what stops the two
             // planners from disagreeing about `for`-init and scalar types.
             if (const char* error = local_declaration_error(
                     statement.type, statement.array_length, statement.kind)) {
-                diagnostics.emit(DiagnosticSeverity::Error, {}, error);
+                emit_error(error);
                 return false;
             }
             const std::size_t length =
@@ -175,13 +170,11 @@ bool LoweringContext::emit_main_call(const Expression& expression,
                                      std::size_t dest_cell, bool allow_void) {
     const FunctionDefinition& callee = *functions.at(expression.name);
     if (expression.elements.size() != callee.parameters.size()) {
-        diagnostics.emit(DiagnosticSeverity::Error, {},
-                         "wrong number of arguments");
+        emit_error("wrong number of arguments");
         return false;
     }
     if (callee.return_type == TypeName::Void && !allow_void) {
-        diagnostics.emit(DiagnosticSeverity::Error, {},
-                         "void call cannot be used as a value");
+        emit_error("void call cannot be used as a value");
         return false;
     }
 
@@ -222,13 +215,11 @@ bool LoweringContext::emit_stack_call(const Expression& expression,
                                       bool allow_void) {
     const FunctionDefinition& callee = *functions.at(expression.name);
     if (expression.elements.size() != callee.parameters.size()) {
-        diagnostics.emit(DiagnosticSeverity::Error, {},
-                         "wrong number of arguments");
+        emit_error("wrong number of arguments");
         return false;
     }
     if (callee.return_type == TypeName::Void && !allow_void) {
-        diagnostics.emit(DiagnosticSeverity::Error, {},
-                         "void call cannot be used as a value");
+        emit_error("void call cannot be used as a value");
         return false;
     }
     for (const Parameter& parameter : callee.parameters) {
@@ -266,7 +257,7 @@ bool LoweringContext::lower_call_binding(const Expression& call,
                                          bool allow_void) {
     const auto it = functions.find(call.name);
     if (it == functions.end()) {
-        diagnostics.emit(DiagnosticSeverity::Error, {}, "unknown function");
+        emit_error("unknown function");
         return false;
     }
     if (recursive_functions.contains(call.name)) {
@@ -291,7 +282,7 @@ bool LoweringContext::eval_call(const Expression& expression,
                                 std::size_t dest_cell, bool allow_void) {
     const auto it = functions.find(expression.name);
     if (it == functions.end()) {
-        diagnostics.emit(DiagnosticSeverity::Error, {}, "unknown function");
+        emit_error("unknown function");
         return false;
     }
     const FunctionDefinition& callee = *it->second;
@@ -307,18 +298,15 @@ bool LoweringContext::eval_call(const Expression& expression,
     }
 
     if (inlining.contains(callee.name)) {
-        diagnostics.emit(DiagnosticSeverity::Error, {},
-                         "recursive calls are not supported");
+        emit_error("recursive calls are not supported");
         return false;
     }
     if (callee.return_type == TypeName::Void && !allow_void) {
-        diagnostics.emit(DiagnosticSeverity::Error, {},
-                         "void call cannot be used as a value");
+        emit_error("void call cannot be used as a value");
         return false;
     }
     if (expression.elements.size() != callee.parameters.size()) {
-        diagnostics.emit(DiagnosticSeverity::Error, {},
-                         "wrong number of arguments");
+        emit_error("wrong number of arguments");
         return false;
     }
 

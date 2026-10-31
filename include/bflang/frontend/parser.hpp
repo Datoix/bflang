@@ -40,6 +40,7 @@ private:
     [[nodiscard]] bool starts_call_statement() const;
     [[nodiscard]] bool starts_statement() const;
     [[nodiscard]] std::optional<Statement> parse_statement();
+    [[nodiscard]] std::optional<Statement> parse_statement_inner();
     [[nodiscard]] std::optional<Statement> parse_declaration();
     [[nodiscard]] std::optional<Statement> parse_assignment(bool require_semicolon);
     [[nodiscard]] std::optional<Statement> parse_if();
@@ -52,9 +53,12 @@ private:
     [[nodiscard]] std::optional<std::vector<Statement>> parse_statement_list_until(
         TokenKind stop0, TokenKind stop1);
     [[nodiscard]] std::optional<Expression> parse_expression();
+    [[nodiscard]] std::optional<Expression> parse_expression_inner();
     [[nodiscard]] std::optional<Expression> parse_condition();
     [[nodiscard]] std::optional<Expression> parse_bool_atom();
+    /// Records the node's start position, then delegates to the `_inner` form.
     [[nodiscard]] std::optional<Expression> parse_primary();
+    [[nodiscard]] std::optional<Expression> parse_primary_inner();
     /// `( expression )` — the parentheses themselves carry no node.
     [[nodiscard]] std::optional<Expression> parse_parenthesized();
     /// Prefix `-` / `~`, recursing so prefixes stack (`-~x`).

@@ -3,6 +3,8 @@
 /// @file ast.hpp
 /// Abstract syntax tree for parsed bflang source.
 
+#include "bflang/common/source_location.hpp"
+
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -56,6 +58,10 @@ struct Expression {
     std::unique_ptr<Expression> left;
     std::unique_ptr<Expression> right;
     std::vector<Expression> elements;
+
+    /// Where this node starts in the source; empty `file` means "not recorded"
+    /// (the parser fills it in `parse_primary`).
+    SourceLocation location{};
 };
 
 enum class StatementKind {
@@ -77,6 +83,9 @@ struct Parameter {
     TypeName type = TypeName::Uint8;
     std::size_t array_length = 0;  ///< 0 = scalar; >0 = `uint8[N]`.
     std::string name;
+
+    /// Where the parameter is declared.
+    SourceLocation location{};
 };
 
 /// Declaration, assignment, or control-flow statement.
@@ -99,6 +108,10 @@ struct Statement {
     /// For-loop step target and RHS (`i = i + 1`).
     std::string step_name;
     Expression step_expression;
+
+    /// Where this statement starts; empty `file` means "not recorded". Set by
+    /// `parse_statement`, so lowering can report a position for every statement.
+    SourceLocation location{};
 };
 
 struct FunctionDefinition {
@@ -108,6 +121,9 @@ struct FunctionDefinition {
     std::vector<Statement> statements;
     /// Trailing expression: function result (no `;`).
     Expression result;
+
+    /// Where `fun` appeared in the source.
+    SourceLocation location{};
 };
 
 struct Program {

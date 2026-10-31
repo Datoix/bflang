@@ -15,6 +15,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -84,6 +85,9 @@ struct LoweringContext {
 
     /// True while lowering a recursive function body into a dispatch block.
     bool inside_stack_function = false;
+    /// Position of the statement or expression being lowered. `emit_error` reads
+    /// it, so a semantic error can name a line instead of only a message.
+    SourceLocation current_location{};
 
     void is_zero_into(std::size_t cell, std::size_t dest);
     void invert_bool(std::size_t cell);
@@ -95,6 +99,8 @@ struct LoweringContext {
                         std::size_t dest);
     [[nodiscard]] std::optional<LocalBinding> lookup_binding(
         const std::string& name);
+    /// Report an error at `current_location`.
+    void emit_error(std::string_view message);
     [[nodiscard]] bool is_uint8_operand(const Expression& expression);
     [[nodiscard]] bool expression_ok(const Expression& expression);
     [[nodiscard]] bool eval_into(const Expression& expression,

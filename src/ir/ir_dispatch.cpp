@@ -51,8 +51,7 @@ bool LoweringContext::lower_stack_function_body(
     for (const Parameter& parameter : function.parameters) {
         if (parameter.type != TypeName::Uint8 &&
             parameter.type != TypeName::Bool) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "unsupported parameter type");
+            emit_error("unsupported parameter type");
             frames.end_block();
             inside_stack_function = false;
             return false;

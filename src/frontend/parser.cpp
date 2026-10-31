@@ -216,6 +216,17 @@ void Parser::error_need_parens() {
 }
 
 std::optional<Expression> Parser::parse_primary() {
+    // One place stamps every expression node, so lowering can always name a
+    // position. Inner nodes that already carry a location keep it.
+    const SourceLocation start = peek().location;
+    auto expression = parse_primary_inner();
+    if (expression && expression->location.file.empty()) {
+        expression->location = start;
+    }
+    return expression;
+}
+
+std::optional<Expression> Parser::parse_primary_inner() {
     if (check(TokenKind::LBracket)) {
         return parse_array_literal();
     }
@@ -341,6 +352,15 @@ std::optional<Expression> Parser::parse_name_expression() {
 }
 
 std::optional<Expression> Parser::parse_expression() {
+    const SourceLocation start = peek().location;
+    auto expression = parse_expression_inner();
+    if (expression && expression->location.file.empty()) {
+        expression->location = start;
+    }
+    return expression;
+}
+
+std::optional<Expression> Parser::parse_expression_inner() {
     auto left = parse_primary();
     if (!left) {
         return std::nullopt;
@@ -756,6 +776,15 @@ std::optional<Statement> Parser::parse_continue() {
 }
 
 std::optional<Statement> Parser::parse_statement() {
+    const SourceLocation start = peek().location;
+    auto statement = parse_statement_inner();
+    if (statement && statement->location.file.empty()) {
+        statement->location = start;
+    }
+    return statement;
+}
+
+std::optional<Statement> Parser::parse_statement_inner() {
     if (check(TokenKind::KwIf)) {
         return parse_if();
     }
@@ -802,6 +831,7 @@ std::optional<Statement> Parser::parse_statement() {
 }
 
 std::optional<Parameter> Parser::parse_parameter() {
+    const SourceLocation start = peek().location;
     const bool is_mutable = match(TokenKind::KwMut);
     const auto type = parse_type();
     if (!type) {
@@ -816,10 +846,12 @@ std::optional<Parameter> Parser::parse_parameter() {
         .type = type->first,
         .array_length = type->second,
         .name = std::string{advance().text},
+        .location = start,
     };
 }
 
 std::optional<FunctionDefinition> Parser::parse_function() {
+    const SourceLocation start = peek().location;
     if (!expect(TokenKind::KwFun, "expected 'fun'")) {
         return std::nullopt;
     }
@@ -828,6 +860,7 @@ std::optional<FunctionDefinition> Parser::parse_function() {
         return std::nullopt;
     }
     FunctionDefinition function;
+    function.location = start;
     function.name = std::string{advance().text};
 
     if (!expect(TokenKind::LParen, "expected '('")) {

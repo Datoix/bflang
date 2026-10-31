@@ -18,8 +18,7 @@ bool LoweringContext::eval_compare(const Expression& expression,
         expression.kind == ExpressionKind::GreaterEqual;
     if (ordering && (!is_uint8_operand(*expression.left) ||
                      !is_uint8_operand(*expression.right))) {
-        diagnostics.emit(DiagnosticSeverity::Error, {},
-                         "ordering compares require uint8 operands");
+        emit_error("ordering compares require uint8 operands");
         return false;
     }
     if (!eval_into(*expression.left, scratch.work0)) {
@@ -136,8 +135,7 @@ bool LoweringContext::eval_compare(const Expression& expression,
         const Expression& right = *expression.right;
 
         if (is_byte_literal(right.kind) && right.uint8_value == 0) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "division by zero");
+            emit_error("division by zero");
             return false;
         }
 
@@ -445,8 +443,7 @@ bool LoweringContext::eval_bit_not(const Expression& expression,
             return false;
         }
         if (!binding->is_array) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "index requires an array");
+            emit_error("index requires an array");
             return false;
         }
         if (!expression.left) {
@@ -455,16 +452,14 @@ bool LoweringContext::eval_bit_not(const Expression& expression,
         const Expression& index = *expression.left;
         if (is_byte_literal(index.kind)) {
             if (index.uint8_value >= binding->length) {
-                diagnostics.emit(DiagnosticSeverity::Error, {},
-                                 "array index out of bounds");
+                emit_error("array index out of bounds");
                 return false;
             }
             emitter.copy_cell(binding->cell + index.uint8_value, dest_cell);
             return true;
         }
         if (binding->length > 256) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "variable index requires array length <= 256");
+            emit_error("variable index requires array length <= 256");
             return false;
         }
         // Keep index in scratch.zero_probe so we can still clear dest (may be scratch.work0).
@@ -495,13 +490,11 @@ bool LoweringContext::eval_bit_not(const Expression& expression,
             return false;
         }
         if (!binding->is_array) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "index requires an array");
+            emit_error("index requires an array");
             return false;
         }
         if (!binding->is_mutable) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "cannot assign to immutable variable");
+            emit_error("cannot assign to immutable variable");
             return false;
         }
         // Value goes in scratch.work0 — scratch.copy_temp is the CopyCell temporary.
@@ -510,16 +503,14 @@ bool LoweringContext::eval_bit_not(const Expression& expression,
         }
         if (is_byte_literal(index.kind)) {
             if (index.uint8_value >= binding->length) {
-                diagnostics.emit(DiagnosticSeverity::Error, {},
-                                 "array index out of bounds");
+                emit_error("array index out of bounds");
                 return false;
             }
             emitter.copy_cell(scratch.work0, binding->cell + index.uint8_value);
             return true;
         }
         if (binding->length > 256) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "variable index requires array length <= 256");
+            emit_error("variable index requires array length <= 256");
             return false;
         }
         // Hold the value in scratch.condition_cell (idle between statements). Do not park it in
@@ -553,8 +544,7 @@ bool LoweringContext::expression_ok(const Expression& expression) {
         case ExpressionKind::Call:
             return true;
         case ExpressionKind::ArrayLiteral:
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "array literal not allowed here");
+            emit_error("array literal not allowed here");
             return false;
         case ExpressionKind::Negate:
         case ExpressionKind::BitNot:
@@ -588,6 +578,10 @@ bool LoweringContext::expression_ok(const Expression& expression) {
 }
 
 bool LoweringContext::eval_into(const Expression& expression, std::size_t dest_cell) {
+    // Innermost node wins: expression errors point at the subexpression.
+    if (!expression.location.file.empty()) {
+        current_location = expression.location;
+    }
     if (!expression_ok(expression)) {
         return false;
     }
@@ -605,8 +599,7 @@ bool LoweringContext::eval_into(const Expression& expression, std::size_t dest_c
                 return false;
             }
             if (binding->is_array) {
-                diagnostics.emit(DiagnosticSeverity::Error, {},
-                                 "array value requires an index");
+                emit_error("array value requires an index");
                 return false;
             }
             emitter.copy_cell(binding->cell, dest_cell);

@@ -17,13 +17,11 @@ namespace bflang {
             return false;
         }
         if (binding->is_array) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "cannot assign to whole array");
+            emit_error("cannot assign to whole array");
             return false;
         }
         if (!binding->is_mutable) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "cannot assign to immutable variable");
+            emit_error("cannot assign to immutable variable");
             return false;
         }
         if (statement.expression.kind == ExpressionKind::Call) {
@@ -36,19 +34,16 @@ namespace bflang {
 [[nodiscard]] bool LoweringContext::lower_declaration(const Statement& statement) {
         const auto binding = lookup_binding(statement.name);
         if (!binding) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "internal: undeclared local");
+            emit_error("internal: undeclared local");
             return false;
         }
         if (binding->is_array) {
             if (statement.expression.kind != ExpressionKind::ArrayLiteral) {
-                diagnostics.emit(DiagnosticSeverity::Error, {},
-                                 "array declaration requires an array literal");
+                emit_error("array declaration requires an array literal");
                 return false;
             }
             if (statement.expression.elements.size() != binding->length) {
-                diagnostics.emit(DiagnosticSeverity::Error, {},
-                                 "array literal length mismatch");
+                emit_error("array literal length mismatch");
                 return false;
             }
             for (std::size_t i = 0; i < binding->length; ++i) {
@@ -61,8 +56,7 @@ namespace bflang {
         }
         if (statement.type != TypeName::Uint8 &&
             statement.type != TypeName::Bool) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "only uint8 and bool locals are supported");
+            emit_error("only uint8 and bool locals are supported");
             return false;
         }
         if (statement.expression.kind == ExpressionKind::Call) {
@@ -256,8 +250,7 @@ bool LoweringContext::lower_if_with_loops(const Statement& statement) {
                 return false;
             }
             if (binding->is_array || !binding->is_mutable) {
-                diagnostics.emit(DiagnosticSeverity::Error, {},
-                                 "cannot assign to immutable variable");
+                emit_error("cannot assign to immutable variable");
                 return false;
             }
             return eval_into(statement.step_expression, binding->cell);
@@ -279,18 +272,15 @@ bool LoweringContext::lower_if_with_loops(const Statement& statement) {
             return false;
         }
         if (binding->is_array) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "read requires a mut uint8 variable");
+            emit_error("read requires a mut uint8 variable");
             return false;
         }
         if (!binding->is_mutable) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "cannot read into immutable variable");
+            emit_error("cannot read into immutable variable");
             return false;
         }
         if (binding->type != TypeName::Uint8) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "read requires a mut uint8 variable");
+            emit_error("read requires a mut uint8 variable");
             return false;
         }
         emitter.emit(IrInstruction{IrInstructionKind::InputCell, 0, binding->cell, 0});
@@ -299,8 +289,7 @@ bool LoweringContext::lower_if_with_loops(const Statement& statement) {
 
 [[nodiscard]] bool LoweringContext::lower_break() {
         if (loop_depth == 0) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "break outside of loop");
+            emit_error("break outside of loop");
             return false;
         }
         emitter.set_immediate(scratch.break_flag, 1);
@@ -309,8 +298,7 @@ bool LoweringContext::lower_if_with_loops(const Statement& statement) {
 
 [[nodiscard]] bool LoweringContext::lower_continue() {
         if (loop_depth == 0) {
-            diagnostics.emit(DiagnosticSeverity::Error, {},
-                             "continue outside of loop");
+            emit_error("continue outside of loop");
             return false;
         }
         emitter.set_immediate(scratch.continue_flag, 1);
@@ -363,6 +351,9 @@ bool LoweringContext::lower_statements(const std::vector<Statement>& statements)
 }
 
 bool LoweringContext::lower_statement(const Statement& statement) {
+    if (!statement.location.file.empty()) {
+        current_location = statement.location;
+    }
     switch (statement.kind) {
         case StatementKind::Declaration:
             return lower_declaration(statement);

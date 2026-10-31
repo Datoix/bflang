@@ -66,7 +66,7 @@ void collect_main_locals(const std::vector<Statement>& statements,
             statement.kind == StatementKind::For) {
             if (const char* error = local_declaration_error(
                     statement.type, statement.array_length, statement.kind)) {
-                diagnostics.emit(DiagnosticSeverity::Error, {}, error);
+                diagnostics.emit(DiagnosticSeverity::Error, statement.location, error);
                 ok = false;
                 return;
             }
