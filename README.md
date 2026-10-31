@@ -27,7 +27,7 @@ Binaries land in `build/src/`:
 ./build/src/bflangbf /tmp/minimal.bf
 ```
 
-Showcase prints ASCII digits `1`, `2`, `3` (each on its own line) while counting, then finishes with tape cell 0 = 13.
+Showcase prints ASCII `4` followed by a newline, and leaves the result `4` in tape cell 0.
 
 ## Test
 

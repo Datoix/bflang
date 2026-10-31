@@ -33,12 +33,28 @@ struct CallFrameGuard {
     }
 };
 
+/// Evaluate scalar arguments into this call's private parking window.
+///
+/// Arguments are evaluated while the *caller's* `locals` map is still the
+/// active one. Binding a parameter first would insert its name into `locals`,
+/// so an argument reusing that name (`f1(x)` where the caller also has `x`)
+/// would read the fresh callee slot instead of the caller's variable.
+///
+/// The window is reserved from `arg_park_cursor` up front, so a call nested in
+/// an argument parks above cells this call has not filled yet.
 [[nodiscard]] bool eval_args_to_park(LoweringContext& context,
                                      const FunctionDefinition& callee,
                                      const std::vector<Expression>& args,
                                      std::vector<std::size_t>& scalar_cells) {
     scalar_cells.clear();
-    std::size_t park = context.tape.arg_park_base;
+    std::size_t scalar_count = 0;
+    for (const Parameter& parameter : callee.parameters) {
+        if (parameter.array_length == 0) {
+            ++scalar_count;
+        }
+    }
+    std::size_t park = context.tape.arg_park_base + context.arg_park_cursor;
+    context.arg_park_cursor += scalar_count;
     for (std::size_t i = 0; i < callee.parameters.size(); ++i) {
         const Parameter& parameter = callee.parameters[i];
         const Expression& argument = args[i];
@@ -57,7 +73,8 @@ struct CallFrameGuard {
 }  // namespace
 
 bool LoweringContext::bind_call_argument(const Parameter& parameter,
-                                         const Expression& argument) {
+                                         const Expression& argument,
+                                         std::size_t park_cell) {
     if (parameter.array_length > 0) {
         if (argument.kind != ExpressionKind::Variable) {
             diagnostics.emit(DiagnosticSeverity::Error, {},
@@ -88,16 +105,26 @@ bool LoweringContext::bind_call_argument(const Parameter& parameter,
                          "unsupported parameter type");
         return false;
     }
+    // The value already sits in `park_cell`. Copy it down and only then publish
+    // the name: evaluating here would let the parameter shadow the caller's
+    // variable of the same name.
     const std::size_t cell = frame_ptr++;
+    copy_cell(park_cell, cell);
     locals[parameter.name] = LocalBinding{
         cell, 1, parameter.is_mutable, false, parameter.type};
-    return eval_into(argument, cell);
+    return true;
 }
 
 bool LoweringContext::bind_call_arguments(
-    const FunctionDefinition& callee, const std::vector<Expression>& args) {
+    const FunctionDefinition& callee, const std::vector<Expression>& args,
+    const std::vector<std::size_t>& scalar_parks) {
+    std::size_t park_index = 0;
     for (std::size_t i = 0; i < callee.parameters.size(); ++i) {
-        if (!bind_call_argument(callee.parameters[i], args[i])) {
+        const Parameter& parameter = callee.parameters[i];
+        // Array params alias the caller's cells, so they hold no park slot.
+        const std::size_t park =
+            parameter.array_length > 0 ? 0 : scalar_parks[park_index++];
+        if (!bind_call_argument(parameter, args[i], park)) {
             return false;
         }
     }
@@ -114,14 +141,16 @@ bool LoweringContext::plan_callee_locals(
                                  "variable already declared");
                 return false;
             }
+            // Same rules as `main`; keeping one copy is what stops the two
+            // planners from disagreeing about `for`-init and scalar types.
+            if (const char* error = local_declaration_error(
+                    statement.type, statement.array_length, statement.kind)) {
+                diagnostics.emit(DiagnosticSeverity::Error, {}, error);
+                return false;
+            }
             const std::size_t length =
                 statement.array_length == 0 ? 1 : statement.array_length;
             const bool is_array = statement.array_length > 0;
-            if (is_array && statement.type != TypeName::Uint8) {
-                diagnostics.emit(DiagnosticSeverity::Error, {},
-                                 "only uint8 arrays are supported");
-                return false;
-            }
             locals.emplace(statement.name,
                            LocalBinding{frame_ptr, length, statement.is_mutable,
                                         is_array, statement.type});
@@ -156,6 +185,7 @@ bool LoweringContext::emit_main_call(const Expression& expression,
         return false;
     }
 
+    const std::size_t saved_park = arg_park_cursor;
     std::vector<std::size_t> scalar_parks;
     if (!eval_args_to_park(*this, callee, expression.elements, scalar_parks)) {
         return false;
@@ -176,6 +206,7 @@ bool LoweringContext::emit_main_call(const Expression& expression,
         }
         copy_cell(scalar_parks[park_index++], slot++);
     }
+    arg_park_cursor = saved_park;  // parks have been copied into frame slots
 
     set_immediate(tape.depth_cell, 0);
     set_next_dispatch_block(function_entry_id.at(callee.name));
@@ -209,6 +240,7 @@ bool LoweringContext::emit_stack_call(const Expression& expression,
         }
     }
 
+    const std::size_t saved_park = arg_park_cursor;
     std::vector<std::size_t> scalar_parks;
     if (!eval_args_to_park(*this, callee, expression.elements, scalar_parks)) {
         return false;
@@ -224,6 +256,7 @@ bool LoweringContext::emit_stack_call(const Expression& expression,
     for (std::size_t park : scalar_parks) {
         copy_cell(park, slot++);
     }
+    arg_park_cursor = saved_park;  // parks have been copied into frame slots
     set_next_dispatch_block(function_entry_id.at(callee.name));
     return true;
 }
@@ -289,11 +322,20 @@ bool LoweringContext::eval_call(const Expression& expression,
         return false;
     }
 
-    CallFrameGuard guard{*this, callee.name};
-
-    if (!bind_call_arguments(callee, expression.elements)) {
+    // Evaluate arguments first, while the caller's bindings are still the
+    // active ones, then bind. See `eval_args_to_park`.
+    const std::size_t saved_park = arg_park_cursor;
+    std::vector<std::size_t> scalar_parks;
+    if (!eval_args_to_park(*this, callee, expression.elements, scalar_parks)) {
         return false;
     }
+
+    CallFrameGuard guard{*this, callee.name};
+
+    if (!bind_call_arguments(callee, expression.elements, scalar_parks)) {
+        return false;
+    }
+    arg_park_cursor = saved_park;  // parks have been copied into frame slots
     if (!plan_callee_locals(callee.statements)) {
         return false;
     }

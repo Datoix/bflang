@@ -5,9 +5,11 @@
 #include "bflang/frontend/lexer.hpp"
 #include "bflang/frontend/parser.hpp"
 #include "bflang/ir/ir.hpp"
+#include "bflang/ir/lowering.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <string>
 
 namespace {
@@ -53,4 +55,22 @@ TEST_CASE("format_ir_module dumps lowered literal main", "[ir]") {
     const std::string text = bflang::format_ir_module(module);
     CHECK(text.find("GoToCell 0\n") != std::string::npos);
     CHECK(text.find("AddImmediate 42\n") != std::string::npos);
+}
+
+TEST_CASE("scratch cells are assigned once each from the pool base", "[ir]") {
+    // Contiguity from `base` is what proves distinctness. Two features sharing
+    // a scratch cell is exactly the bug class this guards against (an earlier
+    // uint16 branch borrowed `arg_park_base` and clobbered parked call args).
+    bflang::TapeLayout tape{};
+    bflang::assign_scratch_cells(tape, 40);
+    const std::array<std::size_t, 17> cells{
+        tape.copy_temp,      tape.work0,          tape.work1,
+        tape.work2,          tape.arith_counter,  tape.arith_operand,
+        tape.division_latch, tape.bit_acc,        tape.condition_cell,
+        tape.secondary_arm,  tape.zero_probe,     tape.break_flag,
+        tape.continue_flag,  tape.statement_gate, tape.index_flag,
+        tape.dispatch_flag,  tape.arg_park_base};
+    for (std::size_t index = 0; index < cells.size(); ++index) {
+        CHECK(cells[index] == 40 + index);
+    }
 }

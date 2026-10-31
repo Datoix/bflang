@@ -28,6 +28,20 @@ struct LocalBinding {
 
 [[nodiscard]] bool is_byte_literal(ExpressionKind kind);
 
+/// Reject a local declaration / `for`-init shape the lowering cannot hold.
+///
+/// The `main` planner and the callee planner must agree on these rules, so both
+/// call this instead of carrying their own copies. They had already drifted:
+/// the `for`-init rule was enforced for `main` and silently skipped for callees.
+///
+/// @param type          Declared scalar type, or array element type.
+/// @param array_length  0 for a scalar, `N` for `uint8[N]`.
+/// @param kind          `Declaration` or `For`; the loop variable is stricter.
+/// @return Diagnostic text to emit, or nullptr when the declaration is valid.
+[[nodiscard]] const char* local_declaration_error(TypeName type,
+                                                  std::size_t array_length,
+                                                  StatementKind kind);
+
 struct TapeLayout {
     std::size_t result_cell = 0;  ///< Main return value (always 0).
     std::size_t frame_base = 0;   ///< Active frame window (non-main locals).
@@ -60,6 +74,13 @@ struct TapeLayout {
     std::size_t arg_park_base = 0;
 };
 
+/// Assign every scratch cell from `base` upward, in declaration order.
+///
+/// Scratch cells are compiler temporaries, never source locals. Numbering them
+/// by hand invited aliasing bugs — two features quietly sharing one cell — so
+/// one counter assigns them and a test pins the numbering.
+void assign_scratch_cells(TapeLayout& tape, std::size_t base);
+
 /// One basic block in the call-stack dispatch loop.
 struct DispatchBlock {
     std::size_t id = 0;
@@ -79,6 +100,11 @@ struct LoweringContext {
     IrModule module;
     TapeLayout tape;
     std::size_t frame_ptr = 0;
+    /// Offset from `tape.arg_park_base` of the next free argument-parking cell.
+    /// A call reserves its window *before* evaluating arguments, so a call
+    /// nested inside an argument (`f(g(1))`) parks above it instead of
+    /// overwriting cells this call is still filling.
+    std::size_t arg_park_cursor = 0;
     std::size_t loop_depth = 0;
 
     /// True while lowering a recursive function body into a dispatch block.
@@ -184,9 +210,11 @@ struct LoweringContext {
     [[nodiscard]] bool lower_statement_unless_skipped(const Statement& statement);
 
     [[nodiscard]] bool bind_call_argument(const Parameter& parameter,
-                                          const Expression& argument);
-    [[nodiscard]] bool bind_call_arguments(const FunctionDefinition& callee,
-                                           const std::vector<Expression>& args);
+                                          const Expression& argument,
+                                          std::size_t park_cell);
+    [[nodiscard]] bool bind_call_arguments(
+        const FunctionDefinition& callee, const std::vector<Expression>& args,
+        const std::vector<std::size_t>& scalar_parks);
     [[nodiscard]] bool plan_callee_locals(const std::vector<Statement>& statements);
 
     // ----- call stack (ir_frame / ir_dispatch / ir_call) --------------------
