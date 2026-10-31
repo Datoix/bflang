@@ -5,6 +5,7 @@
 
 #include "bflang/common/source_location.hpp"
 
+#include <cstdint>
 #include <string_view>
 
 namespace bflang {
@@ -67,6 +68,9 @@ struct Token {
     TokenKind kind = TokenKind::EndOfFile;
     std::string_view text{};
     SourceLocation location{};
+    /// Decoded value of a `CharLiteral`, escapes already resolved by the lexer.
+    /// Kept out of `text` so the parser never re-reads token spelling.
+    std::uint8_t char_value = 0;
 };
 
 }  // namespace bflang

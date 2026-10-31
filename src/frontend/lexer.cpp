@@ -198,24 +198,54 @@ Token Lexer::lex_char_literal(std::size_t begin) {
         return make(TokenKind::CharLiteral, begin);
     }
 
-    // Body: one plain character, or '\' plus one escape character.
+    // Body: one plain character, or '\' plus one escape character. Decoding
+    // belongs to the scope that owns characters, so the parser never has to
+    // re-read token spelling to learn the value.
+    std::uint8_t value = 0;
     if (peek() == '\\') {
         advance();
         if (at_line_end()) {
             emit_error("unterminated character literal");
             return make(TokenKind::CharLiteral, begin);
         }
+        switch (peek()) {
+            case 'n':
+                value = '\n';
+                break;
+            case 't':
+                value = '\t';
+                break;
+            case 'r':
+                value = '\r';
+                break;
+            case '\\':
+                value = '\\';
+                break;
+            case '\'':
+                value = '\'';
+                break;
+            case '0':
+                value = 0;
+                break;
+            default:
+                emit_error("unknown character escape");
+                break;
+        }
+        advance();
+    } else {
+        value = static_cast<std::uint8_t>(peek());
+        advance();
     }
-    advance();
 
-    if (peek() == '\'') {
-        advance();  // closing '
+    if (peek() != '\'') {
+        emit_error("expected closing ' in character literal");
+        recover_char_literal();
         return make(TokenKind::CharLiteral, begin);
     }
-
-    emit_error("expected closing ' in character literal");
-    recover_char_literal();
-    return make(TokenKind::CharLiteral, begin);
+    advance();  // closing '
+    Token token = make(TokenKind::CharLiteral, begin);
+    token.char_value = value;
+    return token;
 }
 
 std::vector<Token> Lexer::tokenize() {

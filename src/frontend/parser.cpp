@@ -284,46 +284,12 @@ std::optional<Expression> Parser::parse_integer_literal() {
 }
 
 std::optional<Expression> Parser::parse_char_literal() {
+    // Shape and escapes were validated by the lexer, which also decoded the
+    // byte into `char_value`.
     const Token& literal = advance();
-    if (literal.text.size() < 3 || literal.text.front() != '\'' ||
-        literal.text.back() != '\'') {
-        error_at(literal, "invalid character literal");
-        return std::nullopt;
-    }
-    std::uint8_t value = 0;
-    if (literal.text.size() == 3) {
-        value = static_cast<std::uint8_t>(literal.text[1]);
-    } else if (literal.text.size() == 4 && literal.text[1] == '\\') {
-        switch (literal.text[2]) {
-            case 'n':
-                value = '\n';
-                break;
-            case 't':
-                value = '\t';
-                break;
-            case 'r':
-                value = '\r';
-                break;
-            case '\\':
-                value = '\\';
-                break;
-            case '\'':
-                value = '\'';
-                break;
-            case '0':
-                value = 0;
-                break;
-            default:
-                error_at(literal, "unknown character escape");
-                return std::nullopt;
-        }
-    } else {
-        error_at(literal, "invalid character literal");
-        return std::nullopt;
-    }
     return Expression{
         .kind = ExpressionKind::CharLiteral,
-        .uint8_value = value,
+        .uint8_value = literal.char_value,
     };
 }
 
