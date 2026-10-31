@@ -114,14 +114,16 @@ bool LoweringContext::plan_callee_locals(
                                  "variable already declared");
                 return false;
             }
+            // Same rules as `main`; keeping one copy is what stops the two
+            // planners from disagreeing about `for`-init and scalar types.
+            if (const char* error = local_declaration_error(
+                    statement.type, statement.array_length, statement.kind)) {
+                diagnostics.emit(DiagnosticSeverity::Error, {}, error);
+                return false;
+            }
             const std::size_t length =
                 statement.array_length == 0 ? 1 : statement.array_length;
             const bool is_array = statement.array_length > 0;
-            if (is_array && statement.type != TypeName::Uint8) {
-                diagnostics.emit(DiagnosticSeverity::Error, {},
-                                 "only uint8 arrays are supported");
-                return false;
-            }
             locals.emplace(statement.name,
                            LocalBinding{frame_ptr, length, statement.is_mutable,
                                         is_array, statement.type});

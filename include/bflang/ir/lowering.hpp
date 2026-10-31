@@ -28,6 +28,20 @@ struct LocalBinding {
 
 [[nodiscard]] bool is_byte_literal(ExpressionKind kind);
 
+/// Reject a local declaration / `for`-init shape the lowering cannot hold.
+///
+/// The `main` planner and the callee planner must agree on these rules, so both
+/// call this instead of carrying their own copies. They had already drifted:
+/// the `for`-init rule was enforced for `main` and silently skipped for callees.
+///
+/// @param type          Declared scalar type, or array element type.
+/// @param array_length  0 for a scalar, `N` for `uint8[N]`.
+/// @param kind          `Declaration` or `For`; the loop variable is stricter.
+/// @return Diagnostic text to emit, or nullptr when the declaration is valid.
+[[nodiscard]] const char* local_declaration_error(TypeName type,
+                                                  std::size_t array_length,
+                                                  StatementKind kind);
+
 struct TapeLayout {
     std::size_t result_cell = 0;  ///< Main return value (always 0).
     std::size_t frame_base = 0;   ///< Active frame window (non-main locals).
