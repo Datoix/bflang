@@ -1,17 +1,18 @@
 /// @file ir_dispatch.cpp
-/// Lower recursive functions into dispatch blocks and emit the fn_id loop.
+/// Dispatch-block wiring and recursive function body lowering.
 
 #include "bflang/ir/lowering.hpp"
 
 namespace bflang {
 namespace {
 
-void emit_if_fn_equals(LoweringContext& context, std::size_t block_id,
-                       const std::vector<IrInstruction>& body) {
+void emit_if_dispatch_block_equals(LoweringContext& context,
+                                   std::size_t dispatch_block_id,
+                                   const std::vector<IrInstruction>& body) {
     context.copy_cell(context.tape.fn_id_cell, context.tape.work0);
-    if (block_id > 0) {
+    if (dispatch_block_id > 0) {
         context.go_to(context.tape.work0);
-        context.sub_immediate(static_cast<std::uint8_t>(block_id));
+        context.sub_immediate(static_cast<std::uint8_t>(dispatch_block_id));
     }
     context.is_zero_into(context.tape.work0, context.tape.work1);
     context.go_to(context.tape.work1);
@@ -26,12 +27,28 @@ void emit_if_fn_equals(LoweringContext& context, std::size_t block_id,
 
 }  // namespace
 
+void LoweringContext::set_next_dispatch_block(std::size_t dispatch_block_id) {
+    set_immediate(tape.fn_id_cell,
+                  static_cast<std::uint8_t>(dispatch_block_id));
+}
+
+void LoweringContext::branch_on_condition_cell(std::size_t when_nonzero_block,
+                                               std::size_t when_zero_block) {
+    set_next_dispatch_block(when_zero_block);
+    go_to(tape.condition_cell);
+    loop_open();
+    set_next_dispatch_block(when_nonzero_block);
+    go_to(tape.condition_cell);
+    clear();
+    loop_close();
+}
+
 void LoweringContext::emit_dispatch_loop() {
     copy_cell(tape.fn_id_cell, tape.dispatch_flag);
     go_to(tape.dispatch_flag);
     loop_open();
     for (const DispatchBlock& block : dispatch_blocks) {
-        emit_if_fn_equals(*this, block.id, block.instructions);
+        emit_if_dispatch_block_equals(*this, block.id, block.instructions);
     }
     copy_cell(tape.fn_id_cell, tape.dispatch_flag);
     go_to(tape.dispatch_flag);

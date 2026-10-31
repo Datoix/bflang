@@ -178,8 +178,7 @@ bool LoweringContext::emit_main_call(const Expression& expression,
     }
 
     set_immediate(tape.depth_cell, 0);
-    set_immediate(tape.fn_id_cell,
-                  static_cast<std::uint8_t>(function_entry_id.at(callee.name)));
+    set_next_dispatch_block(function_entry_id.at(callee.name));
     emit_dispatch_loop();
     if (callee.return_type != TypeName::Void) {
         copy_cell(tape.return_cell, dest_cell);
@@ -225,8 +224,7 @@ bool LoweringContext::emit_stack_call(const Expression& expression,
     for (std::size_t park : scalar_parks) {
         copy_cell(park, slot++);
     }
-    set_immediate(tape.fn_id_cell,
-                  static_cast<std::uint8_t>(function_entry_id.at(callee.name)));
+    set_next_dispatch_block(function_entry_id.at(callee.name));
     return true;
 }
 

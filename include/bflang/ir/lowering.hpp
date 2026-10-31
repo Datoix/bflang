@@ -166,7 +166,15 @@ struct LoweringContext {
     [[nodiscard]] bool lower_while(
         const Expression& condition, const std::vector<Statement>& body,
         const std::function<bool()>* after_body = nullptr);
+    [[nodiscard]] bool lower_while_on_stack(
+        const Expression& condition, const std::vector<Statement>& body,
+        const std::function<bool()>* after_body);
+    [[nodiscard]] bool lower_while_with_loops(
+        const Expression& condition, const std::vector<Statement>& body,
+        const std::function<bool()>* after_body);
     [[nodiscard]] bool lower_if(const Statement& statement);
+    [[nodiscard]] bool lower_if_on_stack(const Statement& statement);
+    [[nodiscard]] bool lower_if_with_loops(const Statement& statement);
     [[nodiscard]] bool lower_for(const Statement& statement);
     [[nodiscard]] bool lower_print(const Statement& statement);
     [[nodiscard]] bool lower_read(const Statement& statement);
@@ -184,8 +192,14 @@ struct LoweringContext {
     // ----- call stack (ir_frame / ir_dispatch / ir_call) --------------------
 
     [[nodiscard]] std::size_t allocate_block_id();
-    void begin_block(std::size_t id);
+    void begin_block(std::size_t dispatch_block_id);
     void end_block();
+    /// Write `tape.fn_id_cell` so the dispatch loop runs `dispatch_block_id` next.
+    void set_next_dispatch_block(std::size_t dispatch_block_id);
+    /// Default to `when_zero_block`; if `condition_cell` is nonzero, switch to
+    /// `when_nonzero_block` and clear the condition (BF loop, balanced in-block).
+    void branch_on_condition_cell(std::size_t when_nonzero_block,
+                                  std::size_t when_zero_block);
     void copy_cells(std::size_t from_base, std::size_t to_base,
                     std::size_t count);
     void save_active_frame_to_stack();

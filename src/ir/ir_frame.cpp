@@ -9,8 +9,8 @@ std::size_t LoweringContext::allocate_block_id() {
     return next_block_id++;
 }
 
-void LoweringContext::begin_block(std::size_t id) {
-    dispatch_blocks.push_back(DispatchBlock{id, {}});
+void LoweringContext::begin_block(std::size_t dispatch_block_id) {
+    dispatch_blocks.push_back(DispatchBlock{dispatch_block_id, {}});
     block_sink = &dispatch_blocks.back().instructions;
 }
 
