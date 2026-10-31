@@ -1,6 +1,5 @@
 #include "bflang/frontend/lexer.hpp"
 
-#include <array>
 #include <cctype>
 #include <string_view>
 #include <utility>
@@ -9,7 +8,11 @@ namespace bflang {
 namespace {
 
 /// Keyword spellings → token kinds. Identifiers fall through as `Ident`.
-constexpr std::array<std::pair<std::string_view, TokenKind>, 19> kKeywords{{
+///
+/// A C array rather than `std::array<T, N>`: the size comes from the
+/// initializer, so adding a keyword cannot desync a hand-counted `N`. That bug
+/// already shipped once when `not` / `continue` were added.
+constexpr std::pair<std::string_view, TokenKind> kKeywords[]{
     {"fun", TokenKind::KwFun},
     {"end", TokenKind::KwEnd},
     {"uint8", TokenKind::KwUint8},
@@ -29,7 +32,7 @@ constexpr std::array<std::pair<std::string_view, TokenKind>, 19> kKeywords{{
     {"and", TokenKind::KwAnd},
     {"or", TokenKind::KwOr},
     {"not", TokenKind::KwNot},
-}};
+};
 
 [[nodiscard]] TokenKind keyword_or_ident(std::string_view text) {
     for (const auto& [spelling, kind] : kKeywords) {
@@ -40,8 +43,9 @@ constexpr std::array<std::pair<std::string_view, TokenKind>, 19> kKeywords{{
     return TokenKind::Ident;
 }
 
-/// One-character tokens with no lookahead (not `=`, `!`, or `-`).
-constexpr std::array<std::pair<char, TokenKind>, 14> kSingleCharTokens{{
+/// One-character tokens with no lookahead (not `=`, `!`, or `-`). Size is
+/// implied by the initializer, same reasoning as `kKeywords`.
+constexpr std::pair<char, TokenKind> kSingleCharTokens[]{
     {'(', TokenKind::LParen},
     {')', TokenKind::RParen},
     {'[', TokenKind::LBracket},
@@ -56,7 +60,7 @@ constexpr std::array<std::pair<char, TokenKind>, 14> kSingleCharTokens{{
     {'|', TokenKind::Pipe},
     {'^', TokenKind::Caret},
     {'~', TokenKind::Tilde},
-}};
+};
 
 [[nodiscard]] const TokenKind* single_char_token(char ch) {
     for (const auto& [glyph, kind] : kSingleCharTokens) {
