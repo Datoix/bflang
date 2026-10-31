@@ -1,5 +1,5 @@
 /// @file ir_call.cpp
-/// Inlined function calls: bind arguments, plan callee locals, lower body.
+/// Calls: inline acyclic helpers; stack-dispatch recursive functions.
 
 #include "bflang/ir/lowering.hpp"
 
@@ -8,7 +8,7 @@
 namespace bflang {
 namespace {
 
-/// Restores caller locals / frame / inlining set when the call returns or fails.
+/// Restores caller locals / frame / inlining set when an inlined call returns.
 struct CallFrameGuard {
     LoweringContext& context;
     std::string callee_name;
@@ -32,6 +32,27 @@ struct CallFrameGuard {
         context.frame_ptr = saved_frame;
     }
 };
+
+[[nodiscard]] bool eval_args_to_park(LoweringContext& context,
+                                     const FunctionDefinition& callee,
+                                     const std::vector<Expression>& args,
+                                     std::vector<std::size_t>& scalar_cells) {
+    scalar_cells.clear();
+    std::size_t park = context.tape.arg_park_base;
+    for (std::size_t i = 0; i < callee.parameters.size(); ++i) {
+        const Parameter& parameter = callee.parameters[i];
+        const Expression& argument = args[i];
+        if (parameter.array_length > 0) {
+            continue;
+        }
+        if (!context.eval_into(argument, park)) {
+            return false;
+        }
+        scalar_cells.push_back(park);
+        ++park;
+    }
+    return true;
+}
 
 }  // namespace
 
@@ -121,6 +142,118 @@ bool LoweringContext::plan_callee_locals(
     return true;
 }
 
+bool LoweringContext::emit_main_call(const Expression& expression,
+                                     std::size_t dest_cell, bool allow_void) {
+    const FunctionDefinition& callee = *functions.at(expression.name);
+    if (expression.elements.size() != callee.parameters.size()) {
+        diagnostics.emit(DiagnosticSeverity::Error, {},
+                         "wrong number of arguments");
+        return false;
+    }
+    if (callee.return_type == TypeName::Void && !allow_void) {
+        diagnostics.emit(DiagnosticSeverity::Error, {},
+                         "void call cannot be used as a value");
+        return false;
+    }
+
+    std::vector<std::size_t> scalar_parks;
+    if (!eval_args_to_park(*this, callee, expression.elements, scalar_parks)) {
+        return false;
+    }
+
+    // Setup active frame: cont=0, copy scalar args, bind array names into
+    // locals only for validation — body already lowered with its own map.
+    set_immediate(tape.frame_base + kFrameContinuationSlot, 0);
+    std::size_t slot = tape.frame_base + 1;
+    std::size_t park_index = 0;
+    for (std::size_t i = 0; i < callee.parameters.size(); ++i) {
+        const Parameter& parameter = callee.parameters[i];
+        if (parameter.array_length > 0) {
+            diagnostics.emit(
+                DiagnosticSeverity::Error, {},
+                "recursive functions cannot take array parameters");
+            return false;
+        }
+        copy_cell(scalar_parks[park_index++], slot++);
+    }
+
+    set_immediate(tape.depth_cell, 0);
+    set_next_dispatch_block(function_entry_id.at(callee.name));
+    emit_dispatch_loop();
+    if (callee.return_type != TypeName::Void) {
+        copy_cell(tape.return_cell, dest_cell);
+    }
+    return true;
+}
+
+bool LoweringContext::emit_stack_call(const Expression& expression,
+                                      std::size_t continuation_id,
+                                      bool allow_void) {
+    const FunctionDefinition& callee = *functions.at(expression.name);
+    if (expression.elements.size() != callee.parameters.size()) {
+        diagnostics.emit(DiagnosticSeverity::Error, {},
+                         "wrong number of arguments");
+        return false;
+    }
+    if (callee.return_type == TypeName::Void && !allow_void) {
+        diagnostics.emit(DiagnosticSeverity::Error, {},
+                         "void call cannot be used as a value");
+        return false;
+    }
+    for (const Parameter& parameter : callee.parameters) {
+        if (parameter.array_length > 0) {
+            diagnostics.emit(
+                DiagnosticSeverity::Error, {},
+                "recursive functions cannot take array parameters");
+            return false;
+        }
+    }
+
+    std::vector<std::size_t> scalar_parks;
+    if (!eval_args_to_park(*this, callee, expression.elements, scalar_parks)) {
+        return false;
+    }
+
+    save_active_frame_to_stack();
+    go_to(tape.depth_cell);
+    add_immediate(1);
+
+    set_immediate(tape.frame_base + kFrameContinuationSlot,
+                  static_cast<std::uint8_t>(continuation_id));
+    std::size_t slot = tape.frame_base + 1;
+    for (std::size_t park : scalar_parks) {
+        copy_cell(park, slot++);
+    }
+    set_next_dispatch_block(function_entry_id.at(callee.name));
+    return true;
+}
+
+bool LoweringContext::lower_call_binding(const Expression& call,
+                                         std::size_t dest_cell,
+                                         bool allow_void) {
+    const auto it = functions.find(call.name);
+    if (it == functions.end()) {
+        diagnostics.emit(DiagnosticSeverity::Error, {}, "unknown function");
+        return false;
+    }
+    if (recursive_functions.contains(call.name)) {
+        if (!inside_stack_function) {
+            return emit_main_call(call, dest_cell, allow_void);
+        }
+        const std::size_t cont = allocate_block_id();
+        if (!emit_stack_call(call, cont, allow_void)) {
+            return false;
+        }
+        end_block();
+        begin_block(cont);
+        if (!allow_void || it->second->return_type != TypeName::Void) {
+            copy_cell(tape.return_cell, dest_cell);
+        }
+        return true;
+    }
+    return eval_call(call, dest_cell, allow_void);
+}
+
 bool LoweringContext::eval_call(const Expression& expression,
                                 std::size_t dest_cell, bool allow_void) {
     const auto it = functions.find(expression.name);
@@ -129,6 +262,17 @@ bool LoweringContext::eval_call(const Expression& expression,
         return false;
     }
     const FunctionDefinition& callee = *it->second;
+
+    if (recursive_functions.contains(callee.name)) {
+        if (inside_stack_function) {
+            diagnostics.emit(
+                DiagnosticSeverity::Error, {},
+                "recursive call result must be assigned to a local first");
+            return false;
+        }
+        return emit_main_call(expression, dest_cell, allow_void);
+    }
+
     if (inlining.contains(callee.name)) {
         diagnostics.emit(DiagnosticSeverity::Error, {},
                          "recursive calls are not supported");

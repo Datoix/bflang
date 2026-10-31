@@ -30,7 +30,14 @@ struct LocalBinding {
 
 struct TapeLayout {
     std::size_t result_cell = 0;  ///< Main return value (always 0).
-    std::size_t frame_base = 0;   ///< Start of inline-call frame pool.
+    std::size_t frame_base = 0;   ///< Active frame window (non-main locals).
+
+    std::size_t depth_cell = 0;
+    std::size_t fn_id_cell = 0;
+    std::size_t return_cell = 0;
+    std::size_t stack_base = 0;
+    std::size_t frame_stride = 0;
+    std::size_t max_call_depth = kMaxCallDepth;
 
     // Compiler temps (not source locals). Nested helpers may clobber work*/arith*.
     std::size_t copy_temp = 0;       ///< CopyCell/AddCell only — do not park values here.
@@ -48,19 +55,42 @@ struct TapeLayout {
     std::size_t continue_flag = 0;   ///< Set by continue; skip rest of body, then step/recheck.
     std::size_t statement_gate = 0;  ///< 1 while body stmts should still run (not broken/continued).
     std::size_t index_flag = 0;      ///< Match flag in variable-index scan / bitwise left bit.
+    std::size_t dispatch_flag = 0;   ///< Nonzero while the call dispatch loop should run.
+    /// Absolute parking for scalar args while saving the active frame.
+    std::size_t arg_park_base = 0;
 };
 
-/// One AST → IR run: shared tape, one instruction stream, inlined calls.
+/// One basic block in the call-stack dispatch loop.
+struct DispatchBlock {
+    std::size_t id = 0;
+    std::vector<IrInstruction> instructions;
+};
+
+/// One AST → IR run: shared tape, one instruction stream, stack calls.
 struct LoweringContext {
     Diagnostics& diagnostics;
     const Program& program;
     std::unordered_map<std::string, const FunctionDefinition*> functions;
     std::unordered_map<std::string, LocalBinding> locals;
+    /// Call-graph cycle members — these use the stack dispatch, not inlining.
+    std::unordered_set<std::string> recursive_functions;
+    /// Guards against cycles while inlining acyclic helpers.
     std::unordered_set<std::string> inlining;
     IrModule module;
     TapeLayout tape;
     std::size_t frame_ptr = 0;
     std::size_t loop_depth = 0;
+
+    /// True while lowering a recursive function body into a dispatch block.
+    bool inside_stack_function = false;
+    /// Next free dispatch block id (0 reserved for “leave dispatch”).
+    std::size_t next_block_id = 1;
+    /// Function name → entry block id.
+    std::unordered_map<std::string, std::size_t> function_entry_id;
+    /// All dispatch blocks (entry + continuations).
+    std::vector<DispatchBlock> dispatch_blocks;
+    /// Instruction sink while building a block; null → `module.instructions`.
+    std::vector<IrInstruction>* block_sink = nullptr;
 
     void emit(IrInstruction instruction);
     void go_to(std::size_t cell);
@@ -108,6 +138,18 @@ struct LoweringContext {
     void add_bit_weight_if_set(std::size_t weight_cell);
     [[nodiscard]] bool eval_bitwise(const Expression& expression,
                                     std::size_t dest_cell);
+    /// Fold `<<`/`>>` when both sides are byte literals; count ≥ 8 → 0.
+    [[nodiscard]] bool fold_shift_literals(ExpressionKind kind,
+                                           const Expression& left,
+                                           const Expression& right,
+                                           std::size_t dest_cell);
+    void shift_left_one(std::size_t value_cell);
+    void shift_right_one(std::size_t value_cell);
+    [[nodiscard]] bool eval_shift(const Expression& expression,
+                                  std::size_t dest_cell);
+    /// Ones' complement into `dest_cell` (`255 - value`); literal fold when possible.
+    [[nodiscard]] bool eval_bit_not(const Expression& expression,
+                                    std::size_t dest_cell);
     [[nodiscard]] bool eval_and(const Expression& expression,
                                 std::size_t dest_cell);
     [[nodiscard]] bool eval_or(const Expression& expression,
@@ -124,7 +166,15 @@ struct LoweringContext {
     [[nodiscard]] bool lower_while(
         const Expression& condition, const std::vector<Statement>& body,
         const std::function<bool()>* after_body = nullptr);
+    [[nodiscard]] bool lower_while_on_stack(
+        const Expression& condition, const std::vector<Statement>& body,
+        const std::function<bool()>* after_body);
+    [[nodiscard]] bool lower_while_with_loops(
+        const Expression& condition, const std::vector<Statement>& body,
+        const std::function<bool()>* after_body);
     [[nodiscard]] bool lower_if(const Statement& statement);
+    [[nodiscard]] bool lower_if_on_stack(const Statement& statement);
+    [[nodiscard]] bool lower_if_with_loops(const Statement& statement);
     [[nodiscard]] bool lower_for(const Statement& statement);
     [[nodiscard]] bool lower_print(const Statement& statement);
     [[nodiscard]] bool lower_read(const Statement& statement);
@@ -138,6 +188,34 @@ struct LoweringContext {
     [[nodiscard]] bool bind_call_arguments(const FunctionDefinition& callee,
                                            const std::vector<Expression>& args);
     [[nodiscard]] bool plan_callee_locals(const std::vector<Statement>& statements);
+
+    // ----- call stack (ir_frame / ir_dispatch / ir_call) --------------------
+
+    [[nodiscard]] std::size_t allocate_block_id();
+    void begin_block(std::size_t dispatch_block_id);
+    void end_block();
+    /// Write `tape.fn_id_cell` so the dispatch loop runs `dispatch_block_id` next.
+    void set_next_dispatch_block(std::size_t dispatch_block_id);
+    /// Default to `when_zero_block`; if `condition_cell` is nonzero, switch to
+    /// `when_nonzero_block` and clear the condition (BF loop, balanced in-block).
+    void branch_on_condition_cell(std::size_t when_nonzero_block,
+                                  std::size_t when_zero_block);
+    void copy_cells(std::size_t from_base, std::size_t to_base,
+                    std::size_t count);
+    void save_active_frame_to_stack();
+    void restore_active_frame_from_stack();
+    void emit_return_from_stack_function();
+    void emit_dispatch_loop();
+    [[nodiscard]] bool lower_stack_functions();
+    [[nodiscard]] bool lower_stack_function_body(const FunctionDefinition& function);
+    [[nodiscard]] bool emit_stack_call(const Expression& call,
+                                       std::size_t continuation_id,
+                                       bool allow_void);
+    [[nodiscard]] bool emit_main_call(const Expression& call,
+                                      std::size_t dest_cell, bool allow_void);
+    [[nodiscard]] bool lower_call_binding(const Expression& call,
+                                          std::size_t dest_cell,
+                                          bool allow_void);
 };
 
 void collect_main_locals(const std::vector<Statement>& statements,
@@ -145,10 +223,12 @@ void collect_main_locals(const std::vector<Statement>& statements,
                          std::size_t& next_cell, Diagnostics& diagnostics,
                          bool& ok);
 
-[[nodiscard]] std::size_t max_inline_frame(
-    const FunctionDefinition& function,
+[[nodiscard]] std::unordered_set<std::string> find_recursive_functions(
+    const std::unordered_map<std::string, const FunctionDefinition*>& functions);
+
+[[nodiscard]] std::size_t max_frame_stride(
     const std::unordered_map<std::string, const FunctionDefinition*>& functions,
-    std::unordered_set<std::string>& stack, Diagnostics& diagnostics, bool& ok);
+    const std::unordered_set<std::string>& recursive_functions);
 
 [[nodiscard]] std::size_t count_local_cells(const FunctionDefinition& function);
 [[nodiscard]] std::size_t count_scalar_params(const FunctionDefinition& function);

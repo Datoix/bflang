@@ -17,6 +17,10 @@ project `.cursor/rules`; do not reintroduce a parallel alwaysApply rule file.
 - Use **modern C++20** only (`std::string_view`, `std::span`, `[[nodiscard]]`,
   `constexpr`, `enum class`, ranges where clear). No C-style APIs for new code.
 - Prefer clarity and teachability over micro-optimizations.
+- Prefer **small functions with one clear job (SRP)**. If a function grows past
+  short orchestration, extract helpers (e.g. bitwise:
+  `take_lowest_bit_and_halve` / `combine_bitwise_bits` / thin `eval_*`). Do not
+  ship new mega-functions.
 - Prefer the **`struct` keyword** for user-defined types (aesthetics). Use
   `private:` when encapsulation is needed; do not introduce new `class`
   types unless required by an external API.

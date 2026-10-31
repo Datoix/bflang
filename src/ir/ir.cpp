@@ -47,6 +47,19 @@ std::optional<IrModule> lower_to_ir(const Program& program,
         return std::nullopt;
     }
 
+    const auto recursive = find_recursive_functions(functions);
+    for (const std::string& name : recursive) {
+        const FunctionDefinition& function = *functions.at(name);
+        for (const Parameter& parameter : function.parameters) {
+            if (parameter.array_length > 0) {
+                diagnostics.emit(
+                    DiagnosticSeverity::Error, {},
+                    "recursive functions cannot take array parameters");
+                return std::nullopt;
+            }
+        }
+    }
+
     std::unordered_map<std::string, LocalBinding> planned;
     std::size_t next_cell = 1;  // leave cell 0 for the result
     bool ok = true;
@@ -55,19 +68,24 @@ std::optional<IrModule> lower_to_ir(const Program& program,
         return std::nullopt;
     }
 
-    std::unordered_set<std::string> stack;
-    const std::size_t frame_pool =
-        max_inline_frame(*main, functions, stack, diagnostics, ok);
-    if (!ok) {
-        return std::nullopt;
-    }
-
+    const std::size_t frame_stride = max_frame_stride(functions, recursive);
     const std::size_t frame_base = next_cell;
-    const std::size_t scratch_base = frame_base + frame_pool;
+    const std::size_t depth_cell = frame_base + frame_stride;
+    const std::size_t fn_id_cell = depth_cell + 1;
+    const std::size_t return_cell = fn_id_cell + 1;
+    const std::size_t stack_base = return_cell + 1;
+    const std::size_t scratch_base =
+        stack_base + kMaxCallDepth * frame_stride;
 
     TapeLayout tape{};
     tape.result_cell = 0;
     tape.frame_base = frame_base;
+    tape.frame_stride = frame_stride;
+    tape.max_call_depth = kMaxCallDepth;
+    tape.depth_cell = depth_cell;
+    tape.fn_id_cell = fn_id_cell;
+    tape.return_cell = return_cell;
+    tape.stack_base = stack_base;
     tape.copy_temp = scratch_base;
     tape.work0 = scratch_base + 1;
     tape.work1 = scratch_base + 2;
@@ -83,12 +101,31 @@ std::optional<IrModule> lower_to_ir(const Program& program,
     tape.continue_flag = scratch_base + 12;
     tape.statement_gate = scratch_base + 13;
     tape.index_flag = scratch_base + 14;
+    tape.dispatch_flag = scratch_base + 15;
+    tape.arg_park_base = scratch_base + 16;
 
-    LoweringContext lowering{diagnostics, program, std::move(functions), {}, {}, {}};
+    LoweringContext lowering{diagnostics, program, std::move(functions)};
     lowering.locals = planned;
+    lowering.recursive_functions = recursive;
     lowering.tape = tape;
     lowering.frame_ptr = frame_base;
     lowering.module.scratch_cell = tape.copy_temp;
+    lowering.module.depth_cell = tape.depth_cell;
+    lowering.module.fn_id_cell = tape.fn_id_cell;
+    lowering.module.return_cell = tape.return_cell;
+    lowering.module.active_frame_base = tape.frame_base;
+    lowering.module.stack_base = tape.stack_base;
+    lowering.module.frame_stride = tape.frame_stride;
+    lowering.module.max_call_depth = tape.max_call_depth;
+
+    if (!recursive.empty() && !lowering.lower_stack_functions()) {
+        return std::nullopt;
+    }
+    // Recursive lowering clears `locals` for each stack body — restore main.
+    lowering.locals = planned;
+    lowering.frame_ptr = frame_base;
+    lowering.inside_stack_function = false;
+    lowering.block_sink = nullptr;
 
     if (!lowering.lower_statements(main->statements)) {
         return std::nullopt;

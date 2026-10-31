@@ -1,0 +1,39 @@
+// fact(5) → print "120\n"; cell 0 = 120
+fun fact(uint8 n) -> uint8
+    mut uint8 r = 1;
+    if n == 0
+        r = 1;
+    else
+        mut uint8 t = fact(n - 1);
+        r = t * n;
+    end
+    r
+end
+
+fun print_u8(uint8 n) -> void
+    mut uint8 x = n;
+    mut uint8 hundreds = 0;
+    mut uint8 tens = 0;
+    while x > 99
+        x = x - 100;
+        hundreds = hundreds + 1;
+    end
+    while x > 9
+        x = x - 10;
+        tens = tens + 1;
+    end
+    if hundreds != 0
+        print hundreds + '0';
+    end
+    if hundreds != 0 or tens != 0
+        print tens + '0';
+    end
+    print x + '0';
+end
+
+fun main() -> uint8
+    mut uint8 v = fact(5);
+    print_u8(v);
+    print '\n';
+    v
+end

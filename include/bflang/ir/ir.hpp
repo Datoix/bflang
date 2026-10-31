@@ -8,10 +8,10 @@
 /// list of absolute tape-cell operations (`IrModule`). Brainfuck codegen then
 /// expands those ops into `><+-[].,`.
 ///
-/// One shared context (`LoweringContext` in `lowering.hpp`) owns the tape
-/// layout, locals map, and instruction stream. That is intentional: expression
-/// and statement lowering share scratches and emit into one module. See
-/// `docs/ir.md` for the tape map and control-flow patterns.
+/// Non-`main` calls use a bounded stack: an **active frame** window holds the
+/// current callee's locals at fixed cells; caller frames are saved beside it.
+/// A small `fn_id` dispatch loop runs each function body once (recursion-safe).
+/// See `docs/ir.md`.
 
 #include "bflang/common/diagnostics.hpp"
 #include "bflang/frontend/ast.hpp"
@@ -22,6 +22,12 @@
 #include <vector>
 
 namespace bflang {
+
+/// Maximum nested non-main calls (active frame + saved frames).
+inline constexpr std::size_t kMaxCallDepth = 32;
+
+/// Slot 0 of every stack frame: continuation `fn_id` to resume after return.
+inline constexpr std::size_t kFrameContinuationSlot = 0;
 
 /// One tape-oriented operation. Control flow is only `LoopOpen` / `LoopClose`
 /// (Brainfuck `[` / `]`); the pointer must already sit on the loop cell.
@@ -49,9 +55,21 @@ struct IrInstruction {
 struct IrModule {
     std::vector<IrInstruction> instructions;
     /// Base of the scratch pool; equals lowering `copy_temp` (CopyCell/AddCell
-    /// temporary). Locals/frames occupy `1 .. scratch_cell-1`; cell 0 is main's
-    /// result.
+    /// temporary). Locals/frames occupy cells below; cell 0 is main's result.
     std::size_t scratch_cell = 0;
+    /// Runtime call depth (number of saved frames; 0 = running first callee).
+    std::size_t depth_cell = 0;
+    /// Dispatch selector: 0 = leave dispatch loop; otherwise a block id.
+    std::size_t fn_id_cell = 0;
+    /// Callee result parking cell (absolute).
+    std::size_t return_cell = 0;
+    /// Start of the active frame window (`stride` cells).
+    std::size_t active_frame_base = 0;
+    /// Start of saved-frame stack (`max_call_depth * frame_stride` cells).
+    std::size_t stack_base = 0;
+    /// Cells per frame: continuation slot + scalar params/locals.
+    std::size_t frame_stride = 0;
+    std::size_t max_call_depth = kMaxCallDepth;
 };
 
 /// AST → IR. Requires `main() -> uint8` with no parameters.

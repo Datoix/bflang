@@ -127,9 +127,10 @@ TEST_CASE("parser accepts examples/minimal.bfl from disk", "[frontend][parser]")
     const std::string source =
         read_file(std::string{BFLANG_SOURCE_DIR} + "/examples/minimal.bfl");
     const auto ast = parse_ok(source);
-    REQUIRE(ast->functions.size() == 3);
+    REQUIRE(ast->functions.size() == 4);
     CHECK(ast->functions[0].name == "add1");
     CHECK(ast->functions[1].name == "bump");
+    CHECK(ast->functions[2].name == "sum_to");
     CHECK(ast->functions.back().name == "main");
     CHECK(ast->functions.back().result.kind == bflang::ExpressionKind::Variable);
     CHECK(ast->functions.back().result.name == "acc");
@@ -141,6 +142,7 @@ TEST_CASE("parser accepts examples/demo programs from disk",
              "examples/demo/fibonacci.bfl",
              "examples/demo/bubble_sort.bfl",
              "examples/demo/sieve.bfl",
+             "examples/demo/factorial.bfl",
          }) {
         const auto ast =
             parse_ok(read_file(std::string{BFLANG_SOURCE_DIR} + "/" + relative));
@@ -409,6 +411,43 @@ end)");
           bflang::ExpressionKind::BitXor);
 }
 
+TEST_CASE("parser accepts bitwise complement", "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut uint8 x = ~0;
+    x = ~~x;
+    x = ~(x & 15);
+    x
+end)");
+    CHECK(ast->functions[0].statements[0].expression.kind ==
+          bflang::ExpressionKind::BitNot);
+    CHECK(ast->functions[0].statements[1].expression.kind ==
+          bflang::ExpressionKind::BitNot);
+    CHECK(ast->functions[0].statements[1].expression.right->kind ==
+          bflang::ExpressionKind::BitNot);
+    CHECK(ast->functions[0].statements[2].expression.kind ==
+          bflang::ExpressionKind::BitNot);
+    CHECK(ast->functions[0].statements[2].expression.right->kind ==
+          bflang::ExpressionKind::BitAnd);
+}
+
+TEST_CASE("parser accepts shifts with parentheses nesting",
+          "[frontend][parser]") {
+    const auto ast = parse_ok(R"(fun main() -> uint8
+    mut uint8 x = 1 << 3;
+    x = x >> 1;
+    x = (x << 2) >> 1;
+    x
+end)");
+    CHECK(ast->functions[0].statements[0].expression.kind ==
+          bflang::ExpressionKind::ShiftLeft);
+    CHECK(ast->functions[0].statements[1].expression.kind ==
+          bflang::ExpressionKind::ShiftRight);
+    CHECK(ast->functions[0].statements[2].expression.kind ==
+          bflang::ExpressionKind::ShiftRight);
+    CHECK(ast->functions[0].statements[2].expression.left->kind ==
+          bflang::ExpressionKind::ShiftLeft);
+}
+
 TEST_CASE("parser accepts and or with parentheses", "[frontend][parser]") {
     const auto ast = parse_ok(R"(fun main() -> uint8
     mut bool a = true;
@@ -464,6 +503,9 @@ end)"));
 end)"));
     CHECK(parse_fails(R"(fun main() -> uint8
     1 & 2 | 3
+end)"));
+    CHECK(parse_fails(R"(fun main() -> uint8
+    1 << 2 >> 1
 end)"));
     CHECK(parse_fails(R"(fun main() -> uint8
     mut bool a = true;

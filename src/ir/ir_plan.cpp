@@ -1,5 +1,6 @@
 /// @file ir_plan.cpp
-#include <functional>
+/// Tape / frame sizing helpers used before lowering starts.
+
 #include "bflang/ir/lowering.hpp"
 
 #include <functional>
@@ -14,7 +15,8 @@ namespace bflang {
             for (const Statement& statement : statements) {
                 if (statement.kind == StatementKind::Declaration ||
                     statement.kind == StatementKind::For) {
-                    cells += statement.array_length == 0 ? 1 : statement.array_length;
+                    cells +=
+                        statement.array_length == 0 ? 1 : statement.array_length;
                 }
                 if (statement.kind == StatementKind::If) {
                     walk(statement.then_body);
@@ -103,75 +105,165 @@ void collect_main_locals(const std::vector<Statement>& statements,
     }
 }
 
-[[nodiscard]] std::size_t max_inline_frame(
-    const FunctionDefinition& function,
-    const std::unordered_map<std::string, const FunctionDefinition*>& functions,
-    std::unordered_set<std::string>& stack, Diagnostics& diagnostics,
-    bool& ok) {
-    if (stack.contains(function.name)) {
-        diagnostics.emit(DiagnosticSeverity::Error, {},
-                         "recursive calls are not supported");
-        ok = false;
-        return 0;
-    }
-    stack.insert(function.name);
-    // Frame pool needs callee params/locals only; caller's locals live elsewhere.
-    std::size_t self =
-        count_scalar_params(function) + count_local_cells(function);
-    std::size_t child_max = 0;
-    const bool is_entry = function.name == "main";
-    if (is_entry) {
-        // main locals are already reserved before the frame pool.
-        self = 0;
-    }
+[[nodiscard]] std::unordered_set<std::string> find_recursive_functions(
+    const std::unordered_map<std::string, const FunctionDefinition*>& functions) {
+    std::unordered_set<std::string> recursive;
+    std::unordered_map<std::string, int> color;  // 0=unseen, 1=on stack, 2=done
+    std::vector<std::string> stack;
 
-    std::function<void(const Expression&)> walk_expr;
-    std::function<void(const std::vector<Statement>&)> walk_stmts;
-
-    walk_expr = [&](const Expression& expression) {
-        if (expression.kind == ExpressionKind::Call) {
-            const auto it = functions.find(expression.name);
-            if (it == functions.end()) {
+    std::function<void(const FunctionDefinition&)> dfs =
+        [&](const FunctionDefinition& function) {
+            if (color[function.name] == 1) {
+                bool mark = false;
+                for (const std::string& seen : stack) {
+                    if (seen == function.name) {
+                        mark = true;
+                    }
+                    if (mark) {
+                        recursive.insert(seen);
+                    }
+                }
+                recursive.insert(function.name);
                 return;
             }
-            child_max =
-                std::max(child_max, max_inline_frame(*it->second, functions,
-                                                     stack, diagnostics, ok));
-            for (const Expression& arg : expression.elements) {
-                walk_expr(arg);
+            if (color[function.name] == 2) {
+                return;
             }
+            color[function.name] = 1;
+            stack.push_back(function.name);
+            std::function<void(const Expression&)> walk_expr;
+            walk_expr = [&](const Expression& expression) {
+                if (expression.kind == ExpressionKind::Call) {
+                    const auto it = functions.find(expression.name);
+                    if (it != functions.end()) {
+                        dfs(*it->second);
+                    }
+                }
+                if (expression.left) {
+                    walk_expr(*expression.left);
+                }
+                if (expression.right) {
+                    walk_expr(*expression.right);
+                }
+                for (const Expression& element : expression.elements) {
+                    walk_expr(element);
+                }
+            };
+            std::function<void(const std::vector<Statement>&)> walk_stmts =
+                [&](const std::vector<Statement>& statements) {
+                    for (const Statement& statement : statements) {
+                        walk_expr(statement.expression);
+                        walk_expr(statement.index);
+                        walk_expr(statement.condition);
+                        walk_expr(statement.step_expression);
+                        walk_stmts(statement.then_body);
+                        walk_stmts(statement.else_body);
+                    }
+                };
+            walk_stmts(function.statements);
+            walk_expr(function.result);
+            stack.pop_back();
+            color[function.name] = 2;
+        };
+
+    for (const auto& [name, function] : functions) {
+        (void)name;
+        if (color[function->name] == 0) {
+            dfs(*function);
         }
-        if (expression.left) {
-            walk_expr(*expression.left);
-        }
-        if (expression.right) {
-            walk_expr(*expression.right);
-        }
-        for (const Expression& element : expression.elements) {
-            if (expression.kind != ExpressionKind::Call) {
+    }
+    return recursive;
+}
+
+[[nodiscard]] std::size_t max_frame_stride(
+    const std::unordered_map<std::string, const FunctionDefinition*>& functions,
+    const std::unordered_set<std::string>& recursive_functions) {
+    // Cont slot + params + locals, plus nested acyclic inlines.
+    std::function<std::size_t(const FunctionDefinition&)> nested =
+        [&](const FunctionDefinition& function) -> std::size_t {
+        std::size_t child_max = 0;
+        std::function<void(const Expression&)> walk_expr;
+        walk_expr = [&](const Expression& expression) {
+            if (expression.kind == ExpressionKind::Call) {
+                const auto it = functions.find(expression.name);
+                if (it != functions.end() &&
+                    !recursive_functions.contains(expression.name)) {
+                    child_max = std::max(child_max, nested(*it->second));
+                }
+            }
+            if (expression.left) {
+                walk_expr(*expression.left);
+            }
+            if (expression.right) {
+                walk_expr(*expression.right);
+            }
+            for (const Expression& element : expression.elements) {
                 walk_expr(element);
             }
-        }
+        };
+        std::function<void(const std::vector<Statement>&)> walk_stmts =
+            [&](const std::vector<Statement>& statements) {
+                for (const Statement& statement : statements) {
+                    walk_expr(statement.expression);
+                    walk_expr(statement.index);
+                    walk_expr(statement.condition);
+                    walk_expr(statement.step_expression);
+                    walk_stmts(statement.then_body);
+                    walk_stmts(statement.else_body);
+                }
+            };
+        walk_stmts(function.statements);
+        walk_expr(function.result);
+        const bool stack_frame = recursive_functions.contains(function.name);
+        const std::size_t self =
+            (stack_frame ? 1 : 0) + count_scalar_params(function) +
+            count_local_cells(function);
+        return self + child_max;
     };
 
-    walk_stmts = [&](const std::vector<Statement>& statements) {
-        for (const Statement& statement : statements) {
-            walk_expr(statement.expression);
-            walk_expr(statement.index);
-            walk_expr(statement.condition);
-            walk_expr(statement.step_expression);
-            walk_stmts(statement.then_body);
-            walk_stmts(statement.else_body);
-            if (statement.kind == StatementKind::ExpressionStatement) {
-                walk_expr(statement.expression);
-            }
+    std::size_t widest = 1;
+    for (const auto& [name, function] : functions) {
+        if (name == "main") {
+            // Main itself has no frame; measure inlined callees only.
+            std::size_t child_max = 0;
+            std::function<void(const Expression&)> walk_expr;
+            walk_expr = [&](const Expression& expression) {
+                if (expression.kind == ExpressionKind::Call) {
+                    const auto it = functions.find(expression.name);
+                    if (it != functions.end() &&
+                        !recursive_functions.contains(expression.name)) {
+                        child_max = std::max(child_max, nested(*it->second));
+                    }
+                }
+                if (expression.left) {
+                    walk_expr(*expression.left);
+                }
+                if (expression.right) {
+                    walk_expr(*expression.right);
+                }
+                for (const Expression& element : expression.elements) {
+                    walk_expr(element);
+                }
+            };
+            std::function<void(const std::vector<Statement>&)> walk_stmts =
+                [&](const std::vector<Statement>& statements) {
+                    for (const Statement& statement : statements) {
+                        walk_expr(statement.expression);
+                        walk_expr(statement.index);
+                        walk_expr(statement.condition);
+                        walk_expr(statement.step_expression);
+                        walk_stmts(statement.then_body);
+                        walk_stmts(statement.else_body);
+                    }
+                };
+            walk_stmts(function->statements);
+            walk_expr(function->result);
+            widest = std::max(widest, child_max);
+            continue;
         }
-    };
-
-    walk_stmts(function.statements);
-    walk_expr(function.result);
-    stack.erase(function.name);
-    return self + child_max;
+        widest = std::max(widest, nested(*function));
+    }
+    return std::max(widest, std::size_t{1});
 }
 
 }  // namespace bflang

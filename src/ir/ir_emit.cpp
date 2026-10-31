@@ -12,7 +12,11 @@ bool is_byte_literal(ExpressionKind kind) {
 }
 
 void LoweringContext::emit(IrInstruction instruction) {
-        module.instructions.push_back(instruction);
+        if (block_sink != nullptr) {
+            block_sink->push_back(instruction);
+        } else {
+            module.instructions.push_back(instruction);
+        }
     }
 
 void LoweringContext::go_to(std::size_t cell) {
@@ -182,7 +186,8 @@ void LoweringContext::less_than_into(std::size_t a_cell, std::size_t b_cell,
 [[nodiscard]] bool LoweringContext::is_uint8_operand(const Expression& expression) {
         if (is_byte_literal(expression.kind) ||
             expression.kind == ExpressionKind::Index ||
-            expression.kind == ExpressionKind::Negate) {
+            expression.kind == ExpressionKind::Negate ||
+            expression.kind == ExpressionKind::BitNot) {
             return true;
         }
         if (expression.kind == ExpressionKind::Variable) {
@@ -202,7 +207,9 @@ void LoweringContext::less_than_into(std::size_t a_cell, std::size_t b_cell,
             expression.kind == ExpressionKind::Mod ||
             expression.kind == ExpressionKind::BitAnd ||
             expression.kind == ExpressionKind::BitOr ||
-            expression.kind == ExpressionKind::BitXor) {
+            expression.kind == ExpressionKind::BitXor ||
+            expression.kind == ExpressionKind::ShiftLeft ||
+            expression.kind == ExpressionKind::ShiftRight) {
             return expression.left && expression.right &&
                    is_uint8_operand(*expression.left) &&
                    is_uint8_operand(*expression.right);

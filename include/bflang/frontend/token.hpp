@@ -47,8 +47,10 @@ enum class TokenKind {
     EqualEqual,
     BangEqual,
     Less,
+    LessLess,     ///< `<<`
     LessEqual,
     Greater,
+    GreaterGreater,  ///< `>>`
     GreaterEqual,
     Plus,
     Minus,
@@ -58,6 +60,7 @@ enum class TokenKind {
     Ampersand,  ///< Bitwise `&`.
     Pipe,       ///< Bitwise `|`.
     Caret,      ///< Bitwise `^`.
+    Tilde,      ///< Bitwise unary `~`.
 };
 
 struct Token {

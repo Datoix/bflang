@@ -306,6 +306,91 @@ void LoweringContext::add_bit_weight_if_set(std::size_t weight_cell) {
     return true;
 }
 
+bool LoweringContext::fold_shift_literals(ExpressionKind kind,
+                                          const Expression& left,
+                                          const Expression& right,
+                                          std::size_t dest_cell) {
+    if (!is_byte_literal(left.kind) || !is_byte_literal(right.kind)) {
+        return false;
+    }
+    const std::uint8_t amount = right.uint8_value;
+    std::uint8_t value = 0;
+    if (amount < 8) {
+        if (kind == ExpressionKind::ShiftLeft) {
+            value = static_cast<std::uint8_t>(left.uint8_value << amount);
+        } else if (kind == ExpressionKind::ShiftRight) {
+            value = static_cast<std::uint8_t>(left.uint8_value >> amount);
+        } else {
+            return false;
+        }
+    }
+    set_immediate(dest_cell, value);
+    return true;
+}
+
+void LoweringContext::shift_left_one(std::size_t value_cell) {
+    copy_cell(value_cell, tape.work0);
+    add_cell(tape.work0, value_cell);
+}
+
+void LoweringContext::shift_right_one(std::size_t value_cell) {
+    take_lowest_bit_and_halve(value_cell, tape.work0);
+}
+
+bool LoweringContext::eval_shift(const Expression& expression,
+                                 std::size_t dest_cell) {
+    const Expression& left = *expression.left;
+    const Expression& right = *expression.right;
+
+    if (fold_shift_literals(expression.kind, left, right, dest_cell)) {
+        return true;
+    }
+
+    const std::size_t value_cell = arith_dest_cell(dest_cell);
+    if (!eval_into(left, value_cell)) {
+        return false;
+    }
+    if (!load_uint8(right, tape.arith_counter)) {
+        return false;
+    }
+
+    go_to(tape.arith_counter);
+    loop_open();
+    sub_immediate(1);
+    if (expression.kind == ExpressionKind::ShiftLeft) {
+        shift_left_one(value_cell);
+    } else {
+        shift_right_one(value_cell);
+    }
+    go_to(tape.arith_counter);
+    loop_close();
+
+    if (value_cell != dest_cell) {
+        copy_cell(value_cell, dest_cell);
+    }
+    return true;
+}
+
+bool LoweringContext::eval_bit_not(const Expression& expression,
+                                   std::size_t dest_cell) {
+    const Expression& operand = *expression.right;
+    if (is_byte_literal(operand.kind)) {
+        set_immediate(dest_cell,
+                      static_cast<std::uint8_t>(~operand.uint8_value));
+        return true;
+    }
+    if (!eval_into(operand, dest_cell)) {
+        return false;
+    }
+    // dest = 255 - dest (uint8 ones' complement). Park operand in work1 first —
+    // dest may be work0.
+    copy_cell(dest_cell, tape.work1);
+    set_immediate(tape.work0, 255);
+    subtract_into(tape.work1, tape.work0);
+    copy_cell(tape.work0, dest_cell);
+    return true;
+}
+
 [[nodiscard]] bool LoweringContext::eval_and(const Expression& expression,
                                 std::size_t dest_cell) {
         if (!eval_into(*expression.left, dest_cell)) {
@@ -472,6 +557,7 @@ bool LoweringContext::expression_ok(const Expression& expression) {
                              "array literal not allowed here");
             return false;
         case ExpressionKind::Negate:
+        case ExpressionKind::BitNot:
         case ExpressionKind::Not:
             return expression.right && expression_ok(*expression.right);
         case ExpressionKind::Add:
@@ -482,6 +568,8 @@ bool LoweringContext::expression_ok(const Expression& expression) {
         case ExpressionKind::BitAnd:
         case ExpressionKind::BitOr:
         case ExpressionKind::BitXor:
+        case ExpressionKind::ShiftLeft:
+        case ExpressionKind::ShiftRight:
         case ExpressionKind::And:
         case ExpressionKind::Or:
         case ExpressionKind::Equal:
@@ -547,6 +635,8 @@ bool LoweringContext::eval_into(const Expression& expression, std::size_t dest_c
             invert_bool(dest_cell);
             return true;
         }
+        case ExpressionKind::BitNot:
+            return eval_bit_not(expression, dest_cell);
         case ExpressionKind::Add:
             return eval_add_or_sub(expression, dest_cell, false);
         case ExpressionKind::Sub:
@@ -561,6 +651,9 @@ bool LoweringContext::eval_into(const Expression& expression, std::size_t dest_c
         case ExpressionKind::BitOr:
         case ExpressionKind::BitXor:
             return eval_bitwise(expression, dest_cell);
+        case ExpressionKind::ShiftLeft:
+        case ExpressionKind::ShiftRight:
+            return eval_shift(expression, dest_cell);
         case ExpressionKind::And:
             return eval_and(expression, dest_cell);
         case ExpressionKind::Or:
