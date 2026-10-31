@@ -14,7 +14,7 @@ enum class TokenKind {
     EndOfFile,
 
     Ident,
-    Uint8Literal,
+    IntegerLiteral,
     CharLiteral,
 
     KwFun,

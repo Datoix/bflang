@@ -32,7 +32,7 @@ struct LocalBinding {
 };
 
 
-[[nodiscard]] bool is_byte_literal(ExpressionKind kind);
+[[nodiscard]] bool is_numeric_literal(ExpressionKind kind);
 
 /// Reject a local declaration / `for`-init shape the lowering cannot hold.
 ///

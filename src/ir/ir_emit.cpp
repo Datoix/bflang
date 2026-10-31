@@ -6,8 +6,8 @@
 
 namespace bflang {
 
-bool is_byte_literal(ExpressionKind kind) {
-    return kind == ExpressionKind::Uint8Literal ||
+bool is_numeric_literal(ExpressionKind kind) {
+    return kind == ExpressionKind::IntegerLiteral ||
            kind == ExpressionKind::CharLiteral;
 }
 
@@ -39,8 +39,8 @@ void LoweringContext::invert_bool(std::size_t cell) {
 
 [[nodiscard]] bool LoweringContext::load_uint8(const Expression& expression,
                                   std::size_t dest) {
-        if (is_byte_literal(expression.kind)) {
-            emitter.set_immediate(dest, expression.uint8_value);
+        if (is_numeric_literal(expression.kind)) {
+            emitter.set_immediate(dest, expression.value);
             return true;
         }
         return eval_into(expression, dest);
@@ -127,7 +127,7 @@ void LoweringContext::less_than_into(std::size_t a_cell, std::size_t b_cell,
     }
 
 [[nodiscard]] bool LoweringContext::is_uint8_operand(const Expression& expression) {
-        if (is_byte_literal(expression.kind) ||
+        if (is_numeric_literal(expression.kind) ||
             expression.kind == ExpressionKind::Index ||
             expression.kind == ExpressionKind::Negate ||
             expression.kind == ExpressionKind::BitNot) {

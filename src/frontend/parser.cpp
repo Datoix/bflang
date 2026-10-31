@@ -73,7 +73,7 @@ void Parser::error_at(const Token& token, std::string_view message) {
 }
 
 std::optional<std::size_t> Parser::parse_array_length() {
-    if (!check(TokenKind::Uint8Literal)) {
+    if (!check(TokenKind::IntegerLiteral)) {
         error_at(peek(), "expected array length");
         return std::nullopt;
     }
@@ -236,7 +236,7 @@ std::optional<Expression> Parser::parse_primary_inner() {
     if (check(TokenKind::Minus) || check(TokenKind::Tilde)) {
         return parse_unary();
     }
-    if (check(TokenKind::Uint8Literal)) {
+    if (check(TokenKind::IntegerLiteral)) {
         return parse_integer_literal();
     }
     if (check(TokenKind::CharLiteral)) {
@@ -289,8 +289,8 @@ std::optional<Expression> Parser::parse_integer_literal() {
         return std::nullopt;
     }
     return Expression{
-        .kind = ExpressionKind::Uint8Literal,
-        .uint8_value = static_cast<std::uint8_t>(value),
+        .kind = ExpressionKind::IntegerLiteral,
+        .value = static_cast<std::uint8_t>(value),
     };
 }
 
@@ -300,7 +300,7 @@ std::optional<Expression> Parser::parse_char_literal() {
     const Token& literal = advance();
     return Expression{
         .kind = ExpressionKind::CharLiteral,
-        .uint8_value = literal.char_value,
+        .value = literal.char_value,
     };
 }
 
@@ -906,8 +906,8 @@ std::optional<FunctionDefinition> Parser::parse_function() {
 
     if (function.return_type == TypeName::Void) {
         function.result = Expression{
-            .kind = ExpressionKind::Uint8Literal,
-            .uint8_value = 0,
+            .kind = ExpressionKind::IntegerLiteral,
+            .value = 0,
         };
     } else {
         auto result = parse_expression();

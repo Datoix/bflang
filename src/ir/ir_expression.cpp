@@ -61,12 +61,12 @@ bool LoweringContext::eval_compare(const Expression& expression,
         const Expression& left = *expression.left;
         const Expression& right = *expression.right;
 
-        if (is_byte_literal(left.kind) && is_byte_literal(right.kind)) {
+        if (is_numeric_literal(left.kind) && is_numeric_literal(right.kind)) {
             const std::uint8_t value =
-                subtract ? static_cast<std::uint8_t>(left.uint8_value -
-                                                     right.uint8_value)
-                         : static_cast<std::uint8_t>(left.uint8_value +
-                                                     right.uint8_value);
+                subtract ? static_cast<std::uint8_t>(left.value -
+                                                     right.value)
+                         : static_cast<std::uint8_t>(left.value +
+                                                     right.value);
             emitter.set_immediate(dest_cell, value);
             return true;
         }
@@ -74,12 +74,12 @@ bool LoweringContext::eval_compare(const Expression& expression,
         if (!eval_into(left, dest_cell)) {
             return false;
         }
-        if (is_byte_literal(right.kind)) {
+        if (is_numeric_literal(right.kind)) {
             emitter.go_to(dest_cell);
             if (subtract) {
-                emitter.sub_immediate(right.uint8_value);
+                emitter.sub_immediate(right.value);
             } else {
-                emitter.add_immediate(right.uint8_value);
+                emitter.add_immediate(right.value);
             }
             return true;
         }
@@ -99,10 +99,10 @@ bool LoweringContext::eval_compare(const Expression& expression,
         const Expression& left = *expression.left;
         const Expression& right = *expression.right;
 
-        if (is_byte_literal(left.kind) && is_byte_literal(right.kind)) {
+        if (is_numeric_literal(left.kind) && is_numeric_literal(right.kind)) {
             emitter.set_immediate(dest_cell,
-                          static_cast<std::uint8_t>(left.uint8_value *
-                                                    right.uint8_value));
+                          static_cast<std::uint8_t>(left.value *
+                                                    right.value));
             return true;
         }
 
@@ -134,17 +134,17 @@ bool LoweringContext::eval_compare(const Expression& expression,
         const Expression& left = *expression.left;
         const Expression& right = *expression.right;
 
-        if (is_byte_literal(right.kind) && right.uint8_value == 0) {
+        if (is_numeric_literal(right.kind) && right.value == 0) {
             emit_error("division by zero");
             return false;
         }
 
-        if (is_byte_literal(left.kind) && is_byte_literal(right.kind)) {
+        if (is_numeric_literal(left.kind) && is_numeric_literal(right.kind)) {
             const std::uint8_t value =
-                modulo ? static_cast<std::uint8_t>(left.uint8_value %
-                                                   right.uint8_value)
-                       : static_cast<std::uint8_t>(left.uint8_value /
-                                                   right.uint8_value);
+                modulo ? static_cast<std::uint8_t>(left.value %
+                                                   right.value)
+                       : static_cast<std::uint8_t>(left.value /
+                                                   right.value);
             emitter.set_immediate(dest_cell, value);
             return true;
         }
@@ -257,20 +257,20 @@ void LoweringContext::add_bit_weight_if_set(std::size_t weight_cell) {
     const Expression& left = *expression.left;
     const Expression& right = *expression.right;
 
-    if (is_byte_literal(left.kind) && is_byte_literal(right.kind)) {
+    if (is_numeric_literal(left.kind) && is_numeric_literal(right.kind)) {
         std::uint8_t value = 0;
         switch (expression.kind) {
             case ExpressionKind::BitAnd:
-                value = static_cast<std::uint8_t>(left.uint8_value &
-                                                  right.uint8_value);
+                value = static_cast<std::uint8_t>(left.value &
+                                                  right.value);
                 break;
             case ExpressionKind::BitOr:
-                value = static_cast<std::uint8_t>(left.uint8_value |
-                                                 right.uint8_value);
+                value = static_cast<std::uint8_t>(left.value |
+                                                 right.value);
                 break;
             case ExpressionKind::BitXor:
-                value = static_cast<std::uint8_t>(left.uint8_value ^
-                                                  right.uint8_value);
+                value = static_cast<std::uint8_t>(left.value ^
+                                                  right.value);
                 break;
             default:
                 return false;
@@ -308,16 +308,16 @@ bool LoweringContext::fold_shift_literals(ExpressionKind kind,
                                           const Expression& left,
                                           const Expression& right,
                                           std::size_t dest_cell) {
-    if (!is_byte_literal(left.kind) || !is_byte_literal(right.kind)) {
+    if (!is_numeric_literal(left.kind) || !is_numeric_literal(right.kind)) {
         return false;
     }
-    const std::uint8_t amount = right.uint8_value;
+    const std::uint8_t amount = right.value;
     std::uint8_t value = 0;
     if (amount < 8) {
         if (kind == ExpressionKind::ShiftLeft) {
-            value = static_cast<std::uint8_t>(left.uint8_value << amount);
+            value = static_cast<std::uint8_t>(left.value << amount);
         } else if (kind == ExpressionKind::ShiftRight) {
-            value = static_cast<std::uint8_t>(left.uint8_value >> amount);
+            value = static_cast<std::uint8_t>(left.value >> amount);
         } else {
             return false;
         }
@@ -372,9 +372,9 @@ bool LoweringContext::eval_shift(const Expression& expression,
 bool LoweringContext::eval_bit_not(const Expression& expression,
                                    std::size_t dest_cell) {
     const Expression& operand = *expression.right;
-    if (is_byte_literal(operand.kind)) {
+    if (is_numeric_literal(operand.kind)) {
         emitter.set_immediate(dest_cell,
-                      static_cast<std::uint8_t>(~operand.uint8_value));
+                      static_cast<std::uint8_t>(~operand.value));
         return true;
     }
     if (!eval_into(operand, dest_cell)) {
@@ -450,12 +450,12 @@ bool LoweringContext::eval_bit_not(const Expression& expression,
             return false;
         }
         const Expression& index = *expression.left;
-        if (is_byte_literal(index.kind)) {
-            if (index.uint8_value >= binding->length) {
+        if (is_numeric_literal(index.kind)) {
+            if (index.value >= binding->length) {
                 emit_error("array index out of bounds");
                 return false;
             }
-            emitter.copy_cell(binding->cell + index.uint8_value, dest_cell);
+            emitter.copy_cell(binding->cell + index.value, dest_cell);
             return true;
         }
         if (binding->length > 256) {
@@ -501,12 +501,12 @@ bool LoweringContext::eval_bit_not(const Expression& expression,
         if (!eval_into(value, scratch.work0)) {
             return false;
         }
-        if (is_byte_literal(index.kind)) {
-            if (index.uint8_value >= binding->length) {
+        if (is_numeric_literal(index.kind)) {
+            if (index.value >= binding->length) {
                 emit_error("array index out of bounds");
                 return false;
             }
-            emitter.copy_cell(scratch.work0, binding->cell + index.uint8_value);
+            emitter.copy_cell(scratch.work0, binding->cell + index.value);
             return true;
         }
         if (binding->length > 256) {
@@ -536,7 +536,7 @@ bool LoweringContext::eval_bit_not(const Expression& expression,
 
 bool LoweringContext::expression_ok(const Expression& expression) {
     switch (expression.kind) {
-        case ExpressionKind::Uint8Literal:
+        case ExpressionKind::IntegerLiteral:
         case ExpressionKind::CharLiteral:
         case ExpressionKind::BoolLiteral:
         case ExpressionKind::Variable:
@@ -586,9 +586,9 @@ bool LoweringContext::eval_into(const Expression& expression, std::size_t dest_c
         return false;
     }
     switch (expression.kind) {
-        case ExpressionKind::Uint8Literal:
+        case ExpressionKind::IntegerLiteral:
         case ExpressionKind::CharLiteral:
-            emitter.set_immediate(dest_cell, expression.uint8_value);
+            emitter.set_immediate(dest_cell, expression.value);
             return true;
         case ExpressionKind::BoolLiteral:
             emitter.set_immediate(dest_cell, expression.bool_value ? 1 : 0);
