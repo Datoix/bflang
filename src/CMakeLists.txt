@@ -7,6 +7,7 @@ add_library(bflang
     ir/scratch.cpp
     ir/frames.cpp
     ir/ir_emit.cpp
+    ir/ir_uint16.cpp
     ir/ir_expression.cpp
     ir/ir_statement.cpp
     ir/ir_call.cpp

@@ -17,7 +17,7 @@ Compiles to Brainfuck that leaves the function result in tape cell 0. `print` wr
 Program     := Function+
 Function    := "fun" Ident "(" [ Param { "," Param } ] ")" "->" Type Statement* [ Expression ] "end" [ ";" ]
 Param       := [ "mut" ] Type Ident
-Type        := "uint8" [ "[" Uint8Literal "]" ] | "void" | "bool"
+Type        := "uint8" [ "[" Uint8Literal "]" ] | "uint16" | "void" | "bool"
 Statement   := Declaration | Assignment | If | While | For | Print | Read | Break | Continue | CallStmt
 Declaration := [ "mut" ] Type Ident "=" Expression ";"
 Assignment  := Ident [ "[" Expression "]" ] "=" Expression ";"
@@ -44,7 +44,10 @@ CharBody    := plain char | "\" ( "n" | "t" | "r" | "\" | "'" | "0" )
 ```
 
 - Entry for codegen must be `main() -> uint8` with no parameters.
-- Locals: `uint8` or `bool` (immutable by default; `mut` to assign). `for` init is scalar `uint8` only.
+- Locals: `uint8`, `uint16`, or `bool` (immutable by default; `mut` to assign). `for` init is scalar `uint8` only.
+- `uint16` values occupy two little-endian tape cells (`lo`, then `hi`). Supported: `+`, `-`, and comparisons; operands widen implicitly from `uint8`, so a byte array can accumulate into a `uint16`. No `uint16[N]`, no `*` `/` `%`, bitwise, or shifts.
+- No silent narrowing: assigning a `uint16` to a `uint8` is a compile error, and an integer literal above 255 is a compile error in a `uint8` context.
+- Integer literals parse as `0..65535` and are untyped until used: they take the destination's type, so `mut uint16 w = 300; w = w + 200;` keeps 500.
 - Arrays: `uint8[N]` only (`N` ≥ 1). Init with `[…]` of length `N`. Index with `a[i]`; assign `a[i] = …` requires `mut`.
 - Index expressions are uint8. Constant index ≥ `N` is a compile error. Variable index requires `N` ≤ 256. Runtime OOB is undefined (BF wrap).
 - Char literals are uint8 byte values (no separate `char` type yet).
@@ -59,7 +62,7 @@ CharBody    := plain char | "\" ( "n" | "t" | "r" | "\" | "'" | "0" )
 - `read` stores one stdin byte into an existing `mut uint8` (BF `,`; EOF → 0).
 - Multiple functions allowed. Array params are shared (`mut uint8[N]` to write elements). Acyclic calls are inlined; recursive functions use the call stack (array params not allowed on recursive functions). Scalar args are copied into the callee frame. Bind a recursive call to a local before using it in a larger expression.
 - Void helpers omit a trailing result expression; void calls are statements only (`foo();`).
-- Ordering compares require uint8 operands. Bool conditions use a bool primary, comparison, `not`, or `and`/`or`.
+- Ordering compares require matching operand types (`uint8` or `uint16`; a byte widens in a `uint16` compare). Bool conditions use a bool primary, comparison, `not`, or `and`/`or`.
 - `break;` exits the nearest `while` / `for`.
 - `continue;` skips to the next iteration of the nearest `while` / `for` (for: runs the step assignment, then rechecks the condition).
 - No `then` keyword; each `if` / `while` / `for` closes with its own `end`.
@@ -77,4 +80,4 @@ Compiler IR (AST → tape ops): see [`ir.md`](ir.md).
 
 ### Not yet
 
-index width for `N` > 256 ergonomics, structs, modules, string literals, `char` type keyword.
+index width for `N` > 256 ergonomics, `uint16` arrays / mul-div-bitwise, structs, modules, string literals, `char` type keyword, printing a `uint16`.

@@ -61,22 +61,28 @@ end)");
     const auto& function = ast->functions[0];
     CHECK(function.name == "main");
     CHECK(function.return_type == bflang::TypeName::Uint8);
-    CHECK(function.result.kind == bflang::ExpressionKind::Uint8Literal);
-    CHECK(function.result.uint8_value == 42);
+    CHECK(function.result.kind == bflang::ExpressionKind::IntegerLiteral);
+    CHECK(function.result.value == 42);
 }
 
 TEST_CASE("parser accepts optional semicolon after end", "[frontend][parser]") {
     const auto ast = parse_ok("fun main() -> uint8\n7\nend;");
     REQUIRE(ast->functions.size() == 1);
-    CHECK(ast->functions[0].result.uint8_value == 7);
+    CHECK(ast->functions[0].result.value == 7);
 }
 
 TEST_CASE("parser rejects missing end", "[frontend][parser]") {
     CHECK(parse_fails("fun main() -> uint8\n1"));
 }
 
-TEST_CASE("parser rejects uint8 literal above 255", "[frontend][parser]") {
-    CHECK(parse_fails("fun main() -> uint8\n256\nend"));
+TEST_CASE("parser accepts integer literals up to 65535", "[frontend][parser]") {
+    // The literal is untyped at parse time: 256 is a valid uint16 value even in
+    // a uint8 function, where lowering then reports the range error.
+    const auto ast = parse_ok("fun main() -> uint8\n65535\nend");
+    CHECK(ast->functions[0].result.kind == bflang::ExpressionKind::IntegerLiteral);
+    CHECK(ast->functions[0].result.value == 65535U);
+
+    CHECK(parse_fails("fun main() -> uint8\n65536\nend"));
 }
 
 TEST_CASE("parser accepts void return type in header", "[frontend][parser]") {
@@ -233,19 +239,19 @@ TEST_CASE("parser accepts character literals", "[frontend][parser]") {
 end)");
     CHECK(ast->functions[0].statements[0].expression.kind ==
           bflang::ExpressionKind::CharLiteral);
-    CHECK(ast->functions[0].statements[0].expression.uint8_value ==
+    CHECK(ast->functions[0].statements[0].expression.value ==
           static_cast<std::uint8_t>('A'));
-    CHECK(ast->functions[0].statements[1].expression.uint8_value ==
+    CHECK(ast->functions[0].statements[1].expression.value ==
           static_cast<std::uint8_t>('\n'));
-    CHECK(ast->functions[0].statements[2].expression.uint8_value ==
+    CHECK(ast->functions[0].statements[2].expression.value ==
           static_cast<std::uint8_t>('\t'));
-    CHECK(ast->functions[0].statements[3].expression.uint8_value ==
+    CHECK(ast->functions[0].statements[3].expression.value ==
           static_cast<std::uint8_t>('\r'));
-    CHECK(ast->functions[0].statements[4].expression.uint8_value ==
+    CHECK(ast->functions[0].statements[4].expression.value ==
           static_cast<std::uint8_t>('\\'));
-    CHECK(ast->functions[0].statements[5].expression.uint8_value ==
+    CHECK(ast->functions[0].statements[5].expression.value ==
           static_cast<std::uint8_t>('\''));
-    CHECK(ast->functions[0].statements[6].expression.uint8_value == 0);
+    CHECK(ast->functions[0].statements[6].expression.value == 0);
 }
 
 TEST_CASE("parser rejects unknown character escape", "[frontend][parser]") {

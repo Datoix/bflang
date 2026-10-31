@@ -51,6 +51,15 @@ fun main() -> uint8
     acc = (acc << 1) >> 1;
     // bitwise complement round-trip
     acc = ~~acc;
+    // uint16 keeps two tape cells; 300 + 200 == 500 needs both
+    mut uint16 wide = 300;
+    wide = wide + 200;
+    mut uint8 wide_ok = 0;
+    if wide == 500
+        wide_ok = 1;
+    end
+    // wide_ok - 1 is 0, so the showcase result stays 4
+    acc = acc + (wide_ok - 1);
     print acc + '0';
     print '\n';
     while i < 1

@@ -14,12 +14,13 @@ enum class TokenKind {
     EndOfFile,
 
     Ident,
-    Uint8Literal,
+    IntegerLiteral,
     CharLiteral,
 
     KwFun,
     KwEnd,
     KwUint8,
+    KwUint16,
     KwVoid,
     KwBool,
     KwMut,

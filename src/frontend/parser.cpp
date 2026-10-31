@@ -9,8 +9,9 @@
 namespace bflang {
 namespace {
 
-constexpr std::array<std::pair<TokenKind, TypeName>, 3> kTypeKeywords{{
+constexpr std::array<std::pair<TokenKind, TypeName>, 4> kTypeKeywords{{
     {TokenKind::KwUint8, TypeName::Uint8},
+    {TokenKind::KwUint16, TypeName::Uint16},
     {TokenKind::KwVoid, TypeName::Void},
     {TokenKind::KwBool, TypeName::Bool},
 }};
@@ -73,7 +74,7 @@ void Parser::error_at(const Token& token, std::string_view message) {
 }
 
 std::optional<std::size_t> Parser::parse_array_length() {
-    if (!check(TokenKind::Uint8Literal)) {
+    if (!check(TokenKind::IntegerLiteral)) {
         error_at(peek(), "expected array length");
         return std::nullopt;
     }
@@ -236,7 +237,7 @@ std::optional<Expression> Parser::parse_primary_inner() {
     if (check(TokenKind::Minus) || check(TokenKind::Tilde)) {
         return parse_unary();
     }
-    if (check(TokenKind::Uint8Literal)) {
+    if (check(TokenKind::IntegerLiteral)) {
         return parse_integer_literal();
     }
     if (check(TokenKind::CharLiteral)) {
@@ -284,13 +285,13 @@ std::optional<Expression> Parser::parse_integer_literal() {
     const auto* first = literal.text.data();
     const auto* last = first + literal.text.size();
     const auto result = std::from_chars(first, last, value);
-    if (result.ec != std::errc{} || result.ptr != last || value > 255) {
-        error_at(literal, "uint8 literal out of range (0..255)");
+    if (result.ec != std::errc{} || result.ptr != last || value > 65535U) {
+        error_at(literal, "integer literal out of range (0..65535)");
         return std::nullopt;
     }
     return Expression{
-        .kind = ExpressionKind::Uint8Literal,
-        .uint8_value = static_cast<std::uint8_t>(value),
+        .kind = ExpressionKind::IntegerLiteral,
+        .value = value,
     };
 }
 
@@ -300,7 +301,7 @@ std::optional<Expression> Parser::parse_char_literal() {
     const Token& literal = advance();
     return Expression{
         .kind = ExpressionKind::CharLiteral,
-        .uint8_value = literal.char_value,
+        .value = literal.char_value,
     };
 }
 
@@ -906,8 +907,8 @@ std::optional<FunctionDefinition> Parser::parse_function() {
 
     if (function.return_type == TypeName::Void) {
         function.result = Expression{
-            .kind = ExpressionKind::Uint8Literal,
-            .uint8_value = 0,
+            .kind = ExpressionKind::IntegerLiteral,
+            .value = 0,
         };
     } else {
         auto result = parse_expression();

@@ -73,7 +73,8 @@ std::optional<IrModule> lower_to_ir(const Program& program,
     const std::size_t depth_cell = frame_base + frame_stride;
     const std::size_t fn_id_cell = depth_cell + 1;
     const std::size_t return_cell = fn_id_cell + 1;
-    const std::size_t stack_base = return_cell + 1;
+    // `return_cell + 1` holds the high byte of a uint16 result.
+    const std::size_t stack_base = return_cell + 2;
     const std::size_t scratch_base =
         stack_base + kMaxCallDepth * frame_stride;
 

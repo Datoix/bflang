@@ -14,13 +14,14 @@ namespace bflang {
 
 enum class TypeName {
     Uint8,
+    Uint16,  ///< Two little-endian tape cells: `lo`, then `hi`.
     Void,
     Bool,
 };
 
 enum class ExpressionKind {
-    Uint8Literal,
-    CharLiteral,  ///< `'…'` — stored in `uint8_value`.
+    IntegerLiteral,  ///< Decimal literal — also char literals; see `value`.
+    CharLiteral,     ///< `'…'` — the byte value is in `value`.
     BoolLiteral,
     Variable,
     Index,         ///< `name[index]` — `left` holds the index expression.
@@ -51,8 +52,10 @@ enum class ExpressionKind {
 
 /// Value-producing node (literals, variable, ops, calls, indexing).
 struct Expression {
-    ExpressionKind kind = ExpressionKind::Uint8Literal;
-    std::uint8_t uint8_value = 0;
+    ExpressionKind kind = ExpressionKind::IntegerLiteral;
+    /// Numeric payload of a literal. Wide enough for any integer the lexer
+    /// accepts; lowering decides how many tape cells the value needs.
+    std::uint32_t value = 0;
     bool bool_value = false;
     std::string name;
     std::unique_ptr<Expression> left;

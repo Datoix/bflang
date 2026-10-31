@@ -16,6 +16,7 @@ constexpr std::pair<std::string_view, TokenKind> kKeywords[]{
     {"fun", TokenKind::KwFun},
     {"end", TokenKind::KwEnd},
     {"uint8", TokenKind::KwUint8},
+    {"uint16", TokenKind::KwUint16},
     {"void", TokenKind::KwVoid},
     {"bool", TokenKind::KwBool},
     {"mut", TokenKind::KwMut},
@@ -166,7 +167,7 @@ Token Lexer::lex_number(std::size_t begin) {
         advance();
     }
     Token token;
-    token.kind = TokenKind::Uint8Literal;
+    token.kind = TokenKind::IntegerLiteral;
     token.text = source_.substr(begin, index_ - begin);
     token.location =
         SourceLocation{filename_, line_, column_ - token.text.size()};

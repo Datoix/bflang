@@ -16,7 +16,9 @@ namespace bflang {
                 if (statement.kind == StatementKind::Declaration ||
                     statement.kind == StatementKind::For) {
                     cells +=
-                        statement.array_length == 0 ? 1 : statement.array_length;
+                        statement.array_length == 0
+                            ? cells_for_type(statement.type)
+                            : statement.array_length;
                 }
                 if (statement.kind == StatementKind::If) {
                     walk(statement.then_body);
@@ -35,7 +37,7 @@ namespace bflang {
     std::size_t cells = 0;
     for (const Parameter& parameter : function.parameters) {
         if (parameter.array_length == 0) {
-            ++cells;
+            cells += cells_for_type(parameter.type);
         }
     }
     return cells;
@@ -51,8 +53,8 @@ const char* local_declaration_error(TypeName type, std::size_t array_length,
         return "only uint8 arrays are supported";
     }
     if (array_length == 0 && type != TypeName::Uint8 &&
-        type != TypeName::Bool) {
-        return "only uint8 and bool locals are supported";
+        type != TypeName::Uint16 && type != TypeName::Bool) {
+        return "only uint8, uint16, and bool locals are supported";
     }
     return nullptr;
 }
@@ -82,7 +84,9 @@ void collect_main_locals(const std::vector<Statement>& statements,
                             LocalBinding{next_cell, length, statement.is_mutable,
                                          statement.array_length > 0,
                                          statement.type});
-            next_cell += length;
+            next_cell += statement.array_length == 0
+                             ? cells_for_type(statement.type)
+                             : statement.array_length;
         }
         if (statement.kind == StatementKind::If) {
             collect_main_locals(statement.then_body, planned, next_cell,

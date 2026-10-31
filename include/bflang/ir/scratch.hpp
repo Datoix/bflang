@@ -33,6 +33,15 @@ struct Scratch {
     std::size_t statement_gate = 0;  ///< 1 while body stmts should still run (not broken/continued).
     std::size_t index_flag = 0;      ///< Match flag in variable-index scan / bitwise left bit.
     std::size_t dispatch_flag = 0;   ///< Nonzero while the call dispatch loop should run.
+    // uint16 (two-cell) operands and flags. Kept apart from `work*` and from
+    // `arg_park_base`: a parked call argument must survive an operand build.
+    std::size_t u16_left_lo = 0;   ///< Left operand lo.
+    std::size_t u16_left_hi = 0;   ///< Left operand hi.
+    std::size_t u16_right_lo = 0;  ///< Right operand lo.
+    std::size_t u16_right_hi = 0;  ///< Right operand hi.
+    std::size_t u16_flag_a = 0;    ///< Compare/borrow flag.
+    std::size_t u16_flag_b = 0;    ///< Second compare flag.
+    std::size_t u16_flag_c = 0;    ///< Third compare flag.
     /// Absolute parking for scalar args while saving the active frame.
     std::size_t arg_park_base = 0;
 };

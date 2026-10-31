@@ -24,11 +24,8 @@ namespace bflang {
             emit_error("cannot assign to immutable variable");
             return false;
         }
-        if (statement.expression.kind == ExpressionKind::Call) {
-            return lower_call_binding(statement.expression, binding->cell,
-                                      false);
-        }
-        return eval_into(statement.expression, binding->cell);
+        return eval_into_as(statement.expression, binding->cell,
+                            binding->type);
     }
 
 [[nodiscard]] bool LoweringContext::lower_declaration(const Statement& statement) {
@@ -55,15 +52,13 @@ namespace bflang {
             return true;
         }
         if (statement.type != TypeName::Uint8 &&
+            statement.type != TypeName::Uint16 &&
             statement.type != TypeName::Bool) {
-            emit_error("only uint8 and bool locals are supported");
+            emit_error("only uint8, uint16, and bool locals are supported");
             return false;
         }
-        if (statement.expression.kind == ExpressionKind::Call) {
-            return lower_call_binding(statement.expression, binding->cell,
-                                      false);
-        }
-        return eval_into(statement.expression, binding->cell);
+        return eval_into_as(statement.expression, binding->cell,
+                            binding->type);
     }
 
 bool LoweringContext::lower_while(

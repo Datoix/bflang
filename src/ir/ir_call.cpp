@@ -47,25 +47,25 @@ struct CallFrameGuard {
                                      const std::vector<Expression>& args,
                                      std::vector<std::size_t>& scalar_cells) {
     scalar_cells.clear();
-    std::size_t scalar_count = 0;
+    std::size_t park_width = 0;
     for (const Parameter& parameter : callee.parameters) {
         if (parameter.array_length == 0) {
-            ++scalar_count;
+            park_width += cells_for_type(parameter.type);
         }
     }
     std::size_t park = context.scratch.arg_park_base + context.frames.arg_park_cursor;
-    context.frames.arg_park_cursor += scalar_count;
+    context.frames.arg_park_cursor += park_width;
     for (std::size_t i = 0; i < callee.parameters.size(); ++i) {
         const Parameter& parameter = callee.parameters[i];
         const Expression& argument = args[i];
         if (parameter.array_length > 0) {
             continue;
         }
-        if (!context.eval_into(argument, park)) {
+        if (!context.eval_into_as(argument, park, parameter.type)) {
             return false;
         }
         scalar_cells.push_back(park);
-        ++park;
+        park += cells_for_type(parameter.type);
     }
     return true;
 }
@@ -97,6 +97,7 @@ bool LoweringContext::bind_call_argument(const Parameter& parameter,
     }
 
     if (parameter.type != TypeName::Uint8 &&
+        parameter.type != TypeName::Uint16 &&
         parameter.type != TypeName::Bool) {
         emit_error("unsupported parameter type");
         return false;
@@ -104,8 +105,10 @@ bool LoweringContext::bind_call_argument(const Parameter& parameter,
     // The value already sits in `park_cell`. Copy it down and only then publish
     // the name: evaluating here would let the parameter shadow the caller's
     // variable of the same name.
-    const std::size_t cell = frames.frame_ptr++;
-    emitter.copy_cell(park_cell, cell);
+    const std::size_t width = cells_for_type(parameter.type);
+    const std::size_t cell = frames.frame_ptr;
+    frames.frame_ptr += width;
+    emitter.copy_cells(park_cell, cell, width);
     locals[parameter.name] = LocalBinding{
         cell, 1, parameter.is_mutable, false, parameter.type};
     return true;
@@ -149,7 +152,7 @@ bool LoweringContext::plan_callee_locals(
             locals.emplace(statement.name,
                            LocalBinding{frames.frame_ptr, length, statement.is_mutable,
                                         is_array, statement.type});
-            frames.frame_ptr += length;
+            frames.frame_ptr += is_array ? length : cells_for_type(statement.type);
         }
         if (statement.kind == StatementKind::If) {
             if (!plan_callee_locals(statement.then_body) ||
@@ -197,7 +200,9 @@ bool LoweringContext::emit_main_call(const Expression& expression,
                 "recursive functions cannot take array parameters");
             return false;
         }
-        emitter.copy_cell(scalar_parks[park_index++], slot++);
+        const std::size_t width = cells_for_type(parameter.type);
+        emitter.copy_cells(scalar_parks[park_index++], slot, width);
+        slot += width;
     }
     frames.arg_park_cursor = saved_park;  // parks have been copied into frame slots
 
@@ -205,7 +210,8 @@ bool LoweringContext::emit_main_call(const Expression& expression,
     frames.set_next_dispatch_block(frames.function_entry_id.at(callee.name));
     emit_dispatch_loop();
     if (callee.return_type != TypeName::Void) {
-        emitter.copy_cell(tape.return_cell, dest_cell);
+        emitter.copy_cells(tape.return_cell, dest_cell,
+                           cells_for_type(callee.return_type));
     }
     return true;
 }
@@ -244,8 +250,11 @@ bool LoweringContext::emit_stack_call(const Expression& expression,
     emitter.set_immediate(tape.frame_base + kFrameContinuationSlot,
                   static_cast<std::uint8_t>(continuation_id));
     std::size_t slot = tape.frame_base + 1;
-    for (std::size_t park : scalar_parks) {
-        emitter.copy_cell(park, slot++);
+    std::size_t park_index = 0;
+    for (const Parameter& parameter : callee.parameters) {
+        const std::size_t width = cells_for_type(parameter.type);
+        emitter.copy_cells(scalar_parks[park_index++], slot, width);
+        slot += width;
     }
     frames.arg_park_cursor = saved_park;  // parks have been copied into frame slots
     frames.set_next_dispatch_block(frames.function_entry_id.at(callee.name));
@@ -271,7 +280,8 @@ bool LoweringContext::lower_call_binding(const Expression& call,
         frames.end_block();
         frames.begin_block(cont);
         if (!allow_void || it->second->return_type != TypeName::Void) {
-            emitter.copy_cell(tape.return_cell, dest_cell);
+            emitter.copy_cells(tape.return_cell, dest_cell,
+                               cells_for_type(it->second->return_type));
         }
         return true;
     }
@@ -333,7 +343,7 @@ bool LoweringContext::eval_call(const Expression& expression,
     if (callee.return_type == TypeName::Void) {
         return true;
     }
-    return eval_into(callee.result, dest_cell);
+    return eval_into_as(callee.result, dest_cell, callee.return_type);
 }
 
 }  // namespace bflang
