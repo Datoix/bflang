@@ -74,6 +74,13 @@ struct TapeLayout {
     std::size_t arg_park_base = 0;
 };
 
+/// Assign every scratch cell from `base` upward, in declaration order.
+///
+/// Scratch cells are compiler temporaries, never source locals. Numbering them
+/// by hand invited aliasing bugs — two features quietly sharing one cell — so
+/// one counter assigns them and a test pins the numbering.
+void assign_scratch_cells(TapeLayout& tape, std::size_t base);
+
 /// One basic block in the call-stack dispatch loop.
 struct DispatchBlock {
     std::size_t id = 0;
