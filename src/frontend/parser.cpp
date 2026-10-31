@@ -219,145 +219,159 @@ std::optional<Expression> Parser::parse_primary() {
     if (check(TokenKind::LBracket)) {
         return parse_array_literal();
     }
-    if (match(TokenKind::LParen)) {
-        auto inner = parse_expression();
-        if (!inner) {
-            return std::nullopt;
-        }
-        if (!expect(TokenKind::RParen, "expected ')' after expression")) {
-            return std::nullopt;
-        }
-        return inner;
+    if (check(TokenKind::LParen)) {
+        return parse_parenthesized();
     }
-    if (match(TokenKind::Minus)) {
-        auto operand = parse_primary();
-        if (!operand) {
-            return std::nullopt;
-        }
-        return Expression{
-            .kind = ExpressionKind::Negate,
-            .right = std::make_unique<Expression>(std::move(*operand)),
-        };
-    }
-    if (match(TokenKind::Tilde)) {
-        auto operand = parse_primary();
-        if (!operand) {
-            return std::nullopt;
-        }
-        return Expression{
-            .kind = ExpressionKind::BitNot,
-            .right = std::make_unique<Expression>(std::move(*operand)),
-        };
+    if (check(TokenKind::Minus) || check(TokenKind::Tilde)) {
+        return parse_unary();
     }
     if (check(TokenKind::Uint8Literal)) {
-        const Token& lit = advance();
-        unsigned value = 0;
-        const auto* first = lit.text.data();
-        const auto* last = first + lit.text.size();
-        const auto result = std::from_chars(first, last, value);
-        if (result.ec != std::errc{} || result.ptr != last || value > 255) {
-            error_at(lit, "uint8 literal out of range (0..255)");
-            return std::nullopt;
-        }
-        return Expression{
-            .kind = ExpressionKind::Uint8Literal,
-            .uint8_value = static_cast<std::uint8_t>(value),
-        };
+        return parse_integer_literal();
     }
     if (check(TokenKind::CharLiteral)) {
-        const Token& lit = advance();
-        if (lit.text.size() < 3 || lit.text.front() != '\'' ||
-            lit.text.back() != '\'') {
-            error_at(lit, "invalid character literal");
-            return std::nullopt;
-        }
-        std::uint8_t value = 0;
-        if (lit.text.size() == 3) {
-            value = static_cast<std::uint8_t>(lit.text[1]);
-        } else if (lit.text.size() == 4 && lit.text[1] == '\\') {
-            switch (lit.text[2]) {
-                case 'n':
-                    value = '\n';
-                    break;
-                case 't':
-                    value = '\t';
-                    break;
-                case 'r':
-                    value = '\r';
-                    break;
-                case '\\':
-                    value = '\\';
-                    break;
-                case '\'':
-                    value = '\'';
-                    break;
-                case '0':
-                    value = 0;
-                    break;
-                default:
-                    error_at(lit, "unknown character escape");
-                    return std::nullopt;
-            }
-        } else {
-            error_at(lit, "invalid character literal");
-            return std::nullopt;
-        }
-        return Expression{
-            .kind = ExpressionKind::CharLiteral,
-            .uint8_value = value,
-        };
+        return parse_char_literal();
     }
-    if (match(TokenKind::KwTrue)) {
-        return Expression{
-            .kind = ExpressionKind::BoolLiteral,
-            .bool_value = true,
-        };
-    }
-    if (match(TokenKind::KwFalse)) {
-        return Expression{
-            .kind = ExpressionKind::BoolLiteral,
-            .bool_value = false,
-        };
+    if (check(TokenKind::KwTrue) || check(TokenKind::KwFalse)) {
+        return parse_bool_literal();
     }
     if (check(TokenKind::Ident)) {
-        Expression expression{.name = std::string{advance().text}};
-        if (match(TokenKind::LBracket)) {
-            auto index = parse_expression();
-            if (!index) {
-                return std::nullopt;
-            }
-            if (!expect(TokenKind::RBracket, "expected ']' after index")) {
-                return std::nullopt;
-            }
-            expression.kind = ExpressionKind::Index;
-            expression.left = std::make_unique<Expression>(std::move(*index));
-            return expression;
-        }
-        if (match(TokenKind::LParen)) {
-            expression.kind = ExpressionKind::Call;
-            if (!check(TokenKind::RParen)) {
-                while (true) {
-                    auto arg = parse_expression();
-                    if (!arg) {
-                        return std::nullopt;
-                    }
-                    expression.elements.push_back(std::move(*arg));
-                    if (match(TokenKind::Comma)) {
-                        continue;
-                    }
-                    break;
-                }
-            }
-            if (!expect(TokenKind::RParen, "expected ')' after call arguments")) {
-                return std::nullopt;
-            }
-            return expression;
-        }
-        expression.kind = ExpressionKind::Variable;
-        return expression;
+        return parse_name_expression();
     }
     error_at(peek(), "expected expression");
     return std::nullopt;
+}
+
+std::optional<Expression> Parser::parse_parenthesized() {
+    advance();  // (
+    auto inner = parse_expression();
+    if (!inner) {
+        return std::nullopt;
+    }
+    if (!expect(TokenKind::RParen, "expected ')' after expression")) {
+        return std::nullopt;
+    }
+    return inner;
+}
+
+std::optional<Expression> Parser::parse_unary() {
+    // Recursing through `parse_primary` lets prefixes stack: `-~x`, `--x`.
+    const bool is_negation = check(TokenKind::Minus);
+    advance();  // `-` or `~`
+    auto operand = parse_primary();
+    if (!operand) {
+        return std::nullopt;
+    }
+    return Expression{
+        .kind = is_negation ? ExpressionKind::Negate : ExpressionKind::BitNot,
+        .right = std::make_unique<Expression>(std::move(*operand)),
+    };
+}
+
+std::optional<Expression> Parser::parse_integer_literal() {
+    const Token& literal = advance();
+    unsigned value = 0;
+    const auto* first = literal.text.data();
+    const auto* last = first + literal.text.size();
+    const auto result = std::from_chars(first, last, value);
+    if (result.ec != std::errc{} || result.ptr != last || value > 255) {
+        error_at(literal, "uint8 literal out of range (0..255)");
+        return std::nullopt;
+    }
+    return Expression{
+        .kind = ExpressionKind::Uint8Literal,
+        .uint8_value = static_cast<std::uint8_t>(value),
+    };
+}
+
+std::optional<Expression> Parser::parse_char_literal() {
+    const Token& literal = advance();
+    if (literal.text.size() < 3 || literal.text.front() != '\'' ||
+        literal.text.back() != '\'') {
+        error_at(literal, "invalid character literal");
+        return std::nullopt;
+    }
+    std::uint8_t value = 0;
+    if (literal.text.size() == 3) {
+        value = static_cast<std::uint8_t>(literal.text[1]);
+    } else if (literal.text.size() == 4 && literal.text[1] == '\\') {
+        switch (literal.text[2]) {
+            case 'n':
+                value = '\n';
+                break;
+            case 't':
+                value = '\t';
+                break;
+            case 'r':
+                value = '\r';
+                break;
+            case '\\':
+                value = '\\';
+                break;
+            case '\'':
+                value = '\'';
+                break;
+            case '0':
+                value = 0;
+                break;
+            default:
+                error_at(literal, "unknown character escape");
+                return std::nullopt;
+        }
+    } else {
+        error_at(literal, "invalid character literal");
+        return std::nullopt;
+    }
+    return Expression{
+        .kind = ExpressionKind::CharLiteral,
+        .uint8_value = value,
+    };
+}
+
+std::optional<Expression> Parser::parse_bool_literal() {
+    const bool value = check(TokenKind::KwTrue);
+    advance();  // `true` or `false`
+    return Expression{
+        .kind = ExpressionKind::BoolLiteral,
+        .bool_value = value,
+    };
+}
+
+std::optional<Expression> Parser::parse_name_expression() {
+    Expression expression{.name = std::string{advance().text}};
+    if (match(TokenKind::LBracket)) {
+        auto index = parse_expression();
+        if (!index) {
+            return std::nullopt;
+        }
+        if (!expect(TokenKind::RBracket, "expected ']' after index")) {
+            return std::nullopt;
+        }
+        expression.kind = ExpressionKind::Index;
+        expression.left = std::make_unique<Expression>(std::move(*index));
+        return expression;
+    }
+    if (match(TokenKind::LParen)) {
+        expression.kind = ExpressionKind::Call;
+        if (!check(TokenKind::RParen)) {
+            while (true) {
+                auto argument = parse_expression();
+                if (!argument) {
+                    return std::nullopt;
+                }
+                expression.elements.push_back(std::move(*argument));
+                if (match(TokenKind::Comma)) {
+                    continue;
+                }
+                break;
+            }
+        }
+        if (!expect(TokenKind::RParen, "expected ')' after call arguments")) {
+            return std::nullopt;
+        }
+        return expression;
+    }
+    expression.kind = ExpressionKind::Variable;
+    return expression;
 }
 
 std::optional<Expression> Parser::parse_expression() {

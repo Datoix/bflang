@@ -55,6 +55,18 @@ private:
     [[nodiscard]] std::optional<Expression> parse_condition();
     [[nodiscard]] std::optional<Expression> parse_bool_atom();
     [[nodiscard]] std::optional<Expression> parse_primary();
+    /// `( expression )` — the parentheses themselves carry no node.
+    [[nodiscard]] std::optional<Expression> parse_parenthesized();
+    /// Prefix `-` / `~`, recursing so prefixes stack (`-~x`).
+    [[nodiscard]] std::optional<Expression> parse_unary();
+    /// Decimal literal; only `0..255` fits a `uint8`.
+    [[nodiscard]] std::optional<Expression> parse_integer_literal();
+    /// `'a'` / `'\n'` — a single `uint8` byte value.
+    [[nodiscard]] std::optional<Expression> parse_char_literal();
+    /// `true` / `false`.
+    [[nodiscard]] std::optional<Expression> parse_bool_literal();
+    /// `name`, `name[index]`, or `name(args…)`.
+    [[nodiscard]] std::optional<Expression> parse_name_expression();
     [[nodiscard]] std::optional<Expression> parse_array_literal();
     [[nodiscard]] std::optional<std::size_t> parse_array_length();
     /// True if another binary arithmetic/bitwise op follows (needs parentheses).
