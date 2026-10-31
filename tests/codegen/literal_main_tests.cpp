@@ -834,15 +834,11 @@ TEST_CASE("codegen sizes frames for a deep inlined chain", "[codegen]") {
 }
 
 TEST_CASE("codegen binds inline arguments before the callee shadows them",
-          "[codegen][!shouldfail]") {
-    // KNOWN BUG (pre-existing on master, not from this branch): for an
-    // *inlined* callee, `bind_call_argument` inserts the parameter name into
-    // `locals` before it evaluates the argument. An argument that reuses the
-    // parameter's name therefore reads the fresh callee slot, which is 0.
-    // Recursive callees are unaffected — the stack path parks arguments first.
-    //
-    // Expected to report "passed unexpectedly" once binding parks arguments
-    // before allocating frame slots; drop the tag then.
+          "[codegen]") {
+    // Regression: `bind_call_argument` used to insert the parameter name into
+    // `locals` before evaluating the argument, so an argument reusing that name
+    // read the fresh callee slot (0). Recursive callees never hit this because
+    // the stack path parks arguments first.
     CHECK(run_program(
               "fun f1(uint8 x) -> uint8\n"
               "x\n"
@@ -853,5 +849,38 @@ TEST_CASE("codegen binds inline arguments before the callee shadows them",
               "r\n"
               "end\n")
               .cell0 == 5);
+}
+
+TEST_CASE("codegen keeps an earlier parameter from shadowing a later argument",
+          "[codegen]") {
+    // `g`'s first parameter is also named `a`; the second argument must still
+    // read the caller's `a`, not the slot that was just bound.
+    CHECK(run_program(
+              "fun g(uint8 a, uint8 b) -> uint8\n"
+              "b\n"
+              "end\n"
+              "fun h(uint8 a) -> uint8\n"
+              "g(1, a)\n"
+              "end\n"
+              "fun main() -> uint8\n"
+              "mut uint8 r = h(5);\n"
+              "r\n"
+              "end\n")
+              .cell0 == 5);
+}
+
+TEST_CASE("codegen parks nested call arguments above the outer window",
+          "[codegen]") {
+    // `p(p(4))`: the inner call is evaluated while the outer park cell is still
+    // live, so its own park slot must sit above it.
+    CHECK(run_program(
+              "fun p(uint8 v) -> uint8\n"
+              "v + 1\n"
+              "end\n"
+              "fun main() -> uint8\n"
+              "mut uint8 r = p(p(4));\n"
+              "r\n"
+              "end\n")
+              .cell0 == 6);
 }
 

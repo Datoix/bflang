@@ -93,6 +93,11 @@ struct LoweringContext {
     IrModule module;
     TapeLayout tape;
     std::size_t frame_ptr = 0;
+    /// Offset from `tape.arg_park_base` of the next free argument-parking cell.
+    /// A call reserves its window *before* evaluating arguments, so a call
+    /// nested inside an argument (`f(g(1))`) parks above it instead of
+    /// overwriting cells this call is still filling.
+    std::size_t arg_park_cursor = 0;
     std::size_t loop_depth = 0;
 
     /// True while lowering a recursive function body into a dispatch block.
@@ -198,9 +203,11 @@ struct LoweringContext {
     [[nodiscard]] bool lower_statement_unless_skipped(const Statement& statement);
 
     [[nodiscard]] bool bind_call_argument(const Parameter& parameter,
-                                          const Expression& argument);
-    [[nodiscard]] bool bind_call_arguments(const FunctionDefinition& callee,
-                                           const std::vector<Expression>& args);
+                                          const Expression& argument,
+                                          std::size_t park_cell);
+    [[nodiscard]] bool bind_call_arguments(
+        const FunctionDefinition& callee, const std::vector<Expression>& args,
+        const std::vector<std::size_t>& scalar_parks);
     [[nodiscard]] bool plan_callee_locals(const std::vector<Statement>& statements);
 
     // ----- call stack (ir_frame / ir_dispatch / ir_call) --------------------
