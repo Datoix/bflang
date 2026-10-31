@@ -37,7 +37,7 @@ fun main() -> uint8
 end
 ```
 
-Compiles to Brainfuck that leaves the function result in tape cell 0. `print` writes one byte (BF `.`). Char literals are uint8 values. Fixed `uint8[N]` arrays are contiguous tape cells. Non-`main` functions are inlined (no recursion).
+Compiles to Brainfuck that leaves the function result in tape cell 0. `print` writes one byte (BF `.`). Char literals are uint8 values. Fixed `uint8[N]` arrays are contiguous tape cells. Acyclic helpers are inlined; recursive functions use a bounded call stack (see [`ir.md`](ir.md)).
 
 ### Grammar (implemented)
 
@@ -85,7 +85,7 @@ CharBody    := plain char | "\" ( "n" | "t" | "r" | "\" | "'" | "0" )
 - `not` inverts a bool condition atom (true↔false / 0↔1). Conditions only; binds tighter than `and`/`or` (`not a and b` → `(not a) and b`). Nest with `(…)`.
 - `print` emits one stdout byte from the expression value (BF `.`).
 - `read` stores one stdin byte into an existing `mut uint8` (BF `,`; EOF → 0).
-- Multiple functions allowed. Array params are shared (`mut uint8[N]` to write elements). Calls are inlined; recursion is rejected. Scalar args are copied into the callee frame.
+- Multiple functions allowed. Array params are shared (`mut uint8[N]` to write elements). Acyclic calls are inlined; recursive functions use the call stack (array params not allowed on recursive functions). Scalar args are copied into the callee frame. Bind a recursive call to a local before using it in a larger expression.
 - Void helpers omit a trailing result expression; void calls are statements only (`foo();`).
 - Ordering compares require uint8 operands. Bool conditions use a bool primary, comparison, `not`, or `and`/`or`.
 - `break;` exits the nearest `while` / `for`.
@@ -105,4 +105,4 @@ Compiler IR (AST → tape ops): see [`ir.md`](ir.md).
 
 ### Not yet
 
-recursion / call stack, index width for `N` > 256 ergonomics, structs, modules, string literals, `char` type keyword.
+index width for `N` > 256 ergonomics, structs, modules, string literals, `char` type keyword.

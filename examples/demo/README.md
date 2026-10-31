@@ -24,6 +24,9 @@ Binaries: `build/src/bflangc` (compile `.bfl` → Brainfuck) and `build/src/bfla
 
 ./build/src/bflangc examples/demo/sieve.bfl > /tmp/sieve.bf
 ./build/src/bflangbf /tmp/sieve.bf
+
+./build/src/bflangc examples/demo/factorial.bfl > /tmp/fact.bf
+./build/src/bflangbf /tmp/fact.bf
 ```
 
 Stdout is the demo text. Tape cell 0 holds `main`'s result (often unused).
@@ -35,3 +38,4 @@ Stdout is the demo text. Tape cell 0 holds `main`'s result (often unused).
 | `fibonacci.bfl` | `0 1 1 2 3 5 8 ` |
 | `bubble_sort.bfl` | `1 2 3 5 7 9 ` |
 | `sieve.bfl` | `2 3 5 7 11 13 17 19 23 29 ` |
+| `factorial.bfl` | `120` |
