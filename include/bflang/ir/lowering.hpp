@@ -4,6 +4,7 @@
 /// AST → IR lowering context (implementation detail; prefer ir.hpp for callers).
 
 #include "bflang/frontend/ast.hpp"
+#include "bflang/ir/emitter.hpp"
 #include "bflang/ir/ir.hpp"
 #include "bflang/ir/scratch.hpp"
 
@@ -71,7 +72,7 @@ struct LoweringContext {
     std::unordered_set<std::string> recursive_functions;
     /// Guards against cycles while inlining acyclic helpers.
     std::unordered_set<std::string> inlining;
-    IrModule module;
+    Emitter emitter;
     TapeLayout tape;
     Scratch scratch;
     std::size_t frame_ptr = 0;
@@ -90,20 +91,7 @@ struct LoweringContext {
     std::unordered_map<std::string, std::size_t> function_entry_id;
     /// All dispatch blocks (entry + continuations).
     std::vector<DispatchBlock> dispatch_blocks;
-    /// Instruction sink while building a block; null → `module.instructions`.
-    std::vector<IrInstruction>* block_sink = nullptr;
 
-    void emit(IrInstruction instruction);
-    void go_to(std::size_t cell);
-    void clear();
-    void add_immediate(std::uint8_t value);
-    void sub_immediate(std::uint8_t value);
-    void set_immediate(std::size_t cell, std::uint8_t value);
-    void copy_cell(std::size_t from, std::size_t to);
-    void add_cell(std::size_t from, std::size_t to);
-    void loop_open();
-    void loop_close();
-    void subtract_into(std::size_t amount_cell, std::size_t target);
     void is_zero_into(std::size_t cell, std::size_t dest);
     void invert_bool(std::size_t cell);
     [[nodiscard]] bool load_uint8(const Expression& expression,
@@ -203,8 +191,6 @@ struct LoweringContext {
     /// `when_nonzero_block` and clear the condition (BF loop, balanced in-block).
     void branch_on_condition_cell(std::size_t when_nonzero_block,
                                   std::size_t when_zero_block);
-    void copy_cells(std::size_t from_base, std::size_t to_base,
-                    std::size_t count);
     void save_active_frame_to_stack();
     void restore_active_frame_from_stack();
     void emit_return_from_stack_function();

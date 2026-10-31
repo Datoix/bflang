@@ -9,50 +9,50 @@ namespace {
 void emit_if_dispatch_block_equals(LoweringContext& context,
                                    std::size_t dispatch_block_id,
                                    const std::vector<IrInstruction>& body) {
-    context.copy_cell(context.tape.fn_id_cell, context.scratch.work0);
+    context.emitter.copy_cell(context.tape.fn_id_cell, context.scratch.work0);
     if (dispatch_block_id > 0) {
-        context.go_to(context.scratch.work0);
-        context.sub_immediate(static_cast<std::uint8_t>(dispatch_block_id));
+        context.emitter.go_to(context.scratch.work0);
+        context.emitter.sub_immediate(static_cast<std::uint8_t>(dispatch_block_id));
     }
     context.is_zero_into(context.scratch.work0, context.scratch.work1);
-    context.go_to(context.scratch.work1);
-    context.loop_open();
+    context.emitter.go_to(context.scratch.work1);
+    context.emitter.loop_open();
     for (const IrInstruction& instruction : body) {
-        context.emit(instruction);
+        context.emitter.emit(instruction);
     }
-    context.go_to(context.scratch.work1);
-    context.clear();
-    context.loop_close();
+    context.emitter.go_to(context.scratch.work1);
+    context.emitter.clear();
+    context.emitter.loop_close();
 }
 
 }  // namespace
 
 void LoweringContext::set_next_dispatch_block(std::size_t dispatch_block_id) {
-    set_immediate(tape.fn_id_cell,
+    emitter.set_immediate(tape.fn_id_cell,
                   static_cast<std::uint8_t>(dispatch_block_id));
 }
 
 void LoweringContext::branch_on_condition_cell(std::size_t when_nonzero_block,
                                                std::size_t when_zero_block) {
     set_next_dispatch_block(when_zero_block);
-    go_to(scratch.condition_cell);
-    loop_open();
+    emitter.go_to(scratch.condition_cell);
+    emitter.loop_open();
     set_next_dispatch_block(when_nonzero_block);
-    go_to(scratch.condition_cell);
-    clear();
-    loop_close();
+    emitter.go_to(scratch.condition_cell);
+    emitter.clear();
+    emitter.loop_close();
 }
 
 void LoweringContext::emit_dispatch_loop() {
-    copy_cell(tape.fn_id_cell, scratch.dispatch_flag);
-    go_to(scratch.dispatch_flag);
-    loop_open();
+    emitter.copy_cell(tape.fn_id_cell, scratch.dispatch_flag);
+    emitter.go_to(scratch.dispatch_flag);
+    emitter.loop_open();
     for (const DispatchBlock& block : dispatch_blocks) {
         emit_if_dispatch_block_equals(*this, block.id, block.instructions);
     }
-    copy_cell(tape.fn_id_cell, scratch.dispatch_flag);
-    go_to(scratch.dispatch_flag);
-    loop_close();
+    emitter.copy_cell(tape.fn_id_cell, scratch.dispatch_flag);
+    emitter.go_to(scratch.dispatch_flag);
+    emitter.loop_close();
 }
 
 bool LoweringContext::lower_stack_function_body(

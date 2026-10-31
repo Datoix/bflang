@@ -108,33 +108,33 @@ bool LoweringContext::lower_while_on_stack(
 
     // Default: back to header. break_flag redirects to exit.
     set_next_dispatch_block(header_block);
-    go_to(scratch.break_flag);
-    loop_open();
+    emitter.go_to(scratch.break_flag);
+    emitter.loop_open();
     set_next_dispatch_block(exit_block);
-    set_immediate(scratch.continue_flag, 0);
-    go_to(scratch.break_flag);
-    clear();
-    loop_close();
+    emitter.set_immediate(scratch.continue_flag, 0);
+    emitter.go_to(scratch.break_flag);
+    emitter.clear();
+    emitter.loop_close();
 
     // for-step only when still continuing to the header.
-    copy_cell(tape.fn_id_cell, scratch.work0);
-    go_to(scratch.work0);
-    sub_immediate(static_cast<std::uint8_t>(header_block));
+    emitter.copy_cell(tape.fn_id_cell, scratch.work0);
+    emitter.go_to(scratch.work0);
+    emitter.sub_immediate(static_cast<std::uint8_t>(header_block));
     is_zero_into(scratch.work0, scratch.work1);
-    go_to(scratch.work1);
-    loop_open();
+    emitter.go_to(scratch.work1);
+    emitter.loop_open();
     if (after_body != nullptr && !(*after_body)()) {
         return false;
     }
-    set_immediate(scratch.continue_flag, 0);
-    go_to(scratch.work1);
-    clear();
-    loop_close();
+    emitter.set_immediate(scratch.continue_flag, 0);
+    emitter.go_to(scratch.work1);
+    emitter.clear();
+    emitter.loop_close();
     end_block();
 
     begin_block(exit_block);
-    set_immediate(scratch.break_flag, 0);
-    set_immediate(scratch.continue_flag, 0);
+    emitter.set_immediate(scratch.break_flag, 0);
+    emitter.set_immediate(scratch.continue_flag, 0);
     return true;
 }
 
@@ -144,8 +144,8 @@ bool LoweringContext::lower_while_with_loops(
     if (!eval_into(condition, scratch.condition_cell)) {
         return false;
     }
-    go_to(scratch.condition_cell);
-    loop_open();
+    emitter.go_to(scratch.condition_cell);
+    emitter.loop_open();
     ++loop_depth;
     if (!lower_statements(body)) {
         --loop_depth;
@@ -154,31 +154,31 @@ bool LoweringContext::lower_while_with_loops(
     --loop_depth;
 
     // break_flag: clear cond (exit). Else (incl. continue): step + re-eval.
-    set_immediate(scratch.secondary_arm, 1);
-    go_to(scratch.break_flag);
-    loop_open();
-    set_immediate(scratch.secondary_arm, 0);
-    set_immediate(scratch.condition_cell, 0);
-    set_immediate(scratch.continue_flag, 0);
-    go_to(scratch.break_flag);
-    clear();
-    loop_close();
+    emitter.set_immediate(scratch.secondary_arm, 1);
+    emitter.go_to(scratch.break_flag);
+    emitter.loop_open();
+    emitter.set_immediate(scratch.secondary_arm, 0);
+    emitter.set_immediate(scratch.condition_cell, 0);
+    emitter.set_immediate(scratch.continue_flag, 0);
+    emitter.go_to(scratch.break_flag);
+    emitter.clear();
+    emitter.loop_close();
 
-    go_to(scratch.secondary_arm);
-    loop_open();
+    emitter.go_to(scratch.secondary_arm);
+    emitter.loop_open();
     if (after_body != nullptr && !(*after_body)()) {
         return false;
     }
     if (!eval_into(condition, scratch.condition_cell)) {
         return false;
     }
-    set_immediate(scratch.continue_flag, 0);
-    go_to(scratch.secondary_arm);
-    clear();
-    loop_close();
+    emitter.set_immediate(scratch.continue_flag, 0);
+    emitter.go_to(scratch.secondary_arm);
+    emitter.clear();
+    emitter.loop_close();
 
-    go_to(scratch.condition_cell);
-    loop_close();
+    emitter.go_to(scratch.condition_cell);
+    emitter.loop_close();
     return true;
 }
 
@@ -224,25 +224,25 @@ bool LoweringContext::lower_if_with_loops(const Statement& statement) {
     if (!eval_into(statement.condition, scratch.condition_cell)) {
         return false;
     }
-    set_immediate(scratch.secondary_arm, 1);
-    go_to(scratch.condition_cell);
-    loop_open();
-    set_immediate(scratch.secondary_arm, 0);
+    emitter.set_immediate(scratch.secondary_arm, 1);
+    emitter.go_to(scratch.condition_cell);
+    emitter.loop_open();
+    emitter.set_immediate(scratch.secondary_arm, 0);
     if (!lower_statements(statement.then_body)) {
         return false;
     }
-    go_to(scratch.condition_cell);
-    clear();
-    loop_close();
+    emitter.go_to(scratch.condition_cell);
+    emitter.clear();
+    emitter.loop_close();
 
-    go_to(scratch.secondary_arm);
-    loop_open();
+    emitter.go_to(scratch.secondary_arm);
+    emitter.loop_open();
     if (!lower_statements(statement.else_body)) {
         return false;
     }
-    go_to(scratch.secondary_arm);
-    clear();
-    loop_close();
+    emitter.go_to(scratch.secondary_arm);
+    emitter.clear();
+    emitter.loop_close();
     return true;
 }
 
@@ -269,7 +269,7 @@ bool LoweringContext::lower_if_with_loops(const Statement& statement) {
         if (!eval_into(statement.expression, scratch.work0)) {
             return false;
         }
-        emit(IrInstruction{IrInstructionKind::OutputCell, scratch.work0, 0, 0});
+        emitter.emit(IrInstruction{IrInstructionKind::OutputCell, scratch.work0, 0, 0});
         return true;
     }
 
@@ -293,7 +293,7 @@ bool LoweringContext::lower_if_with_loops(const Statement& statement) {
                              "read requires a mut uint8 variable");
             return false;
         }
-        emit(IrInstruction{IrInstructionKind::InputCell, 0, binding->cell, 0});
+        emitter.emit(IrInstruction{IrInstructionKind::InputCell, 0, binding->cell, 0});
         return true;
     }
 
@@ -303,7 +303,7 @@ bool LoweringContext::lower_if_with_loops(const Statement& statement) {
                              "break outside of loop");
             return false;
         }
-        set_immediate(scratch.break_flag, 1);
+        emitter.set_immediate(scratch.break_flag, 1);
         return true;
     }
 
@@ -313,38 +313,38 @@ bool LoweringContext::lower_if_with_loops(const Statement& statement) {
                              "continue outside of loop");
             return false;
         }
-        set_immediate(scratch.continue_flag, 1);
+        emitter.set_immediate(scratch.continue_flag, 1);
         return true;
     }
 
 /// Gate one statement: run only when break_flag and continue_flag are both clear.
 bool LoweringContext::lower_statement_unless_skipped(const Statement& statement) {
-    set_immediate(scratch.statement_gate, 1);
+    emitter.set_immediate(scratch.statement_gate, 1);
 
-    copy_cell(scratch.break_flag, scratch.zero_probe);
-    go_to(scratch.zero_probe);
-    loop_open();
-    set_immediate(scratch.statement_gate, 0);
-    go_to(scratch.zero_probe);
-    clear();
-    loop_close();
+    emitter.copy_cell(scratch.break_flag, scratch.zero_probe);
+    emitter.go_to(scratch.zero_probe);
+    emitter.loop_open();
+    emitter.set_immediate(scratch.statement_gate, 0);
+    emitter.go_to(scratch.zero_probe);
+    emitter.clear();
+    emitter.loop_close();
 
-    copy_cell(scratch.continue_flag, scratch.zero_probe);
-    go_to(scratch.zero_probe);
-    loop_open();
-    set_immediate(scratch.statement_gate, 0);
-    go_to(scratch.zero_probe);
-    clear();
-    loop_close();
+    emitter.copy_cell(scratch.continue_flag, scratch.zero_probe);
+    emitter.go_to(scratch.zero_probe);
+    emitter.loop_open();
+    emitter.set_immediate(scratch.statement_gate, 0);
+    emitter.go_to(scratch.zero_probe);
+    emitter.clear();
+    emitter.loop_close();
 
-    go_to(scratch.statement_gate);
-    loop_open();
-    clear();
+    emitter.go_to(scratch.statement_gate);
+    emitter.loop_open();
+    emitter.clear();
     if (!lower_statement(statement)) {
         return false;
     }
-    go_to(scratch.statement_gate);
-    loop_close();
+    emitter.go_to(scratch.statement_gate);
+    emitter.loop_close();
     return true;
 }
 

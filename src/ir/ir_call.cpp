@@ -109,7 +109,7 @@ bool LoweringContext::bind_call_argument(const Parameter& parameter,
     // the name: evaluating here would let the parameter shadow the caller's
     // variable of the same name.
     const std::size_t cell = frame_ptr++;
-    copy_cell(park_cell, cell);
+    emitter.copy_cell(park_cell, cell);
     locals[parameter.name] = LocalBinding{
         cell, 1, parameter.is_mutable, false, parameter.type};
     return true;
@@ -193,7 +193,7 @@ bool LoweringContext::emit_main_call(const Expression& expression,
 
     // Setup active frame: cont=0, copy scalar args, bind array names into
     // locals only for validation — body already lowered with its own map.
-    set_immediate(tape.frame_base + kFrameContinuationSlot, 0);
+    emitter.set_immediate(tape.frame_base + kFrameContinuationSlot, 0);
     std::size_t slot = tape.frame_base + 1;
     std::size_t park_index = 0;
     for (std::size_t i = 0; i < callee.parameters.size(); ++i) {
@@ -204,15 +204,15 @@ bool LoweringContext::emit_main_call(const Expression& expression,
                 "recursive functions cannot take array parameters");
             return false;
         }
-        copy_cell(scalar_parks[park_index++], slot++);
+        emitter.copy_cell(scalar_parks[park_index++], slot++);
     }
     arg_park_cursor = saved_park;  // parks have been copied into frame slots
 
-    set_immediate(tape.depth_cell, 0);
+    emitter.set_immediate(tape.depth_cell, 0);
     set_next_dispatch_block(function_entry_id.at(callee.name));
     emit_dispatch_loop();
     if (callee.return_type != TypeName::Void) {
-        copy_cell(tape.return_cell, dest_cell);
+        emitter.copy_cell(tape.return_cell, dest_cell);
     }
     return true;
 }
@@ -247,14 +247,14 @@ bool LoweringContext::emit_stack_call(const Expression& expression,
     }
 
     save_active_frame_to_stack();
-    go_to(tape.depth_cell);
-    add_immediate(1);
+    emitter.go_to(tape.depth_cell);
+    emitter.add_immediate(1);
 
-    set_immediate(tape.frame_base + kFrameContinuationSlot,
+    emitter.set_immediate(tape.frame_base + kFrameContinuationSlot,
                   static_cast<std::uint8_t>(continuation_id));
     std::size_t slot = tape.frame_base + 1;
     for (std::size_t park : scalar_parks) {
-        copy_cell(park, slot++);
+        emitter.copy_cell(park, slot++);
     }
     arg_park_cursor = saved_park;  // parks have been copied into frame slots
     set_next_dispatch_block(function_entry_id.at(callee.name));
@@ -280,7 +280,7 @@ bool LoweringContext::lower_call_binding(const Expression& call,
         end_block();
         begin_block(cont);
         if (!allow_void || it->second->return_type != TypeName::Void) {
-            copy_cell(tape.return_cell, dest_cell);
+            emitter.copy_cell(tape.return_cell, dest_cell);
         }
         return true;
     }
