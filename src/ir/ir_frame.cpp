@@ -5,19 +5,6 @@
 
 namespace bflang {
 
-std::size_t LoweringContext::allocate_block_id() {
-    return next_block_id++;
-}
-
-void LoweringContext::begin_block(std::size_t dispatch_block_id) {
-    dispatch_blocks.push_back(DispatchBlock{dispatch_block_id, {}});
-    emitter.block_sink = &dispatch_blocks.back().instructions;
-}
-
-void LoweringContext::end_block() {
-    emitter.block_sink = nullptr;
-}
-
 void LoweringContext::save_active_frame_to_stack() {
     // stack[depth_cell] ← active frame (unrolled by depth).
     for (std::size_t depth = 0; depth < tape.max_call_depth; ++depth) {

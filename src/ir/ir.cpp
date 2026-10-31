@@ -94,7 +94,7 @@ std::optional<IrModule> lower_to_ir(const Program& program,
     lowering.recursive_functions = recursive;
     lowering.tape = tape;
     lowering.scratch = scratch;
-    lowering.frame_ptr = frame_base;
+    lowering.frames.frame_ptr = frame_base;
     lowering.emitter.module.scratch_cell = scratch.copy_temp;
     lowering.emitter.module.depth_cell = tape.depth_cell;
     lowering.emitter.module.fn_id_cell = tape.fn_id_cell;
@@ -109,7 +109,7 @@ std::optional<IrModule> lower_to_ir(const Program& program,
     }
     // Recursive lowering clears `locals` for each stack body — restore main.
     lowering.locals = planned;
-    lowering.frame_ptr = frame_base;
+    lowering.frames.frame_ptr = frame_base;
     lowering.inside_stack_function = false;
     lowering.emitter.block_sink = nullptr;
 

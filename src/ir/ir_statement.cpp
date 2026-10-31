@@ -84,21 +84,21 @@ bool LoweringContext::lower_while(
 bool LoweringContext::lower_while_on_stack(
     const Expression& condition, const std::vector<Statement>& body,
     const std::function<bool()>* after_body) {
-    const std::size_t header_block = allocate_block_id();
-    const std::size_t body_block = allocate_block_id();
-    const std::size_t exit_block = allocate_block_id();
+    const std::size_t header_block = frames.allocate_block_id();
+    const std::size_t body_block = frames.allocate_block_id();
+    const std::size_t exit_block = frames.allocate_block_id();
 
-    set_next_dispatch_block(header_block);
-    end_block();
+    frames.set_next_dispatch_block(header_block);
+    frames.end_block();
 
-    begin_block(header_block);
+    frames.begin_block(header_block);
     if (!eval_into(condition, scratch.condition_cell)) {
         return false;
     }
-    branch_on_condition_cell(body_block, exit_block);
-    end_block();
+    frames.branch_on_condition_cell(body_block, exit_block);
+    frames.end_block();
 
-    begin_block(body_block);
+    frames.begin_block(body_block);
     ++loop_depth;
     if (!lower_statements(body)) {
         --loop_depth;
@@ -107,10 +107,10 @@ bool LoweringContext::lower_while_on_stack(
     --loop_depth;
 
     // Default: back to header. break_flag redirects to exit.
-    set_next_dispatch_block(header_block);
+    frames.set_next_dispatch_block(header_block);
     emitter.go_to(scratch.break_flag);
     emitter.loop_open();
-    set_next_dispatch_block(exit_block);
+    frames.set_next_dispatch_block(exit_block);
     emitter.set_immediate(scratch.continue_flag, 0);
     emitter.go_to(scratch.break_flag);
     emitter.clear();
@@ -130,9 +130,9 @@ bool LoweringContext::lower_while_on_stack(
     emitter.go_to(scratch.work1);
     emitter.clear();
     emitter.loop_close();
-    end_block();
+    frames.end_block();
 
-    begin_block(exit_block);
+    frames.begin_block(exit_block);
     emitter.set_immediate(scratch.break_flag, 0);
     emitter.set_immediate(scratch.continue_flag, 0);
     return true;
@@ -195,28 +195,28 @@ bool LoweringContext::lower_if_on_stack(const Statement& statement) {
     if (!eval_into(statement.condition, scratch.condition_cell)) {
         return false;
     }
-    const std::size_t then_block = allocate_block_id();
-    const std::size_t else_block = allocate_block_id();
-    const std::size_t join_block = allocate_block_id();
+    const std::size_t then_block = frames.allocate_block_id();
+    const std::size_t else_block = frames.allocate_block_id();
+    const std::size_t join_block = frames.allocate_block_id();
 
-    branch_on_condition_cell(then_block, else_block);
-    end_block();
+    frames.branch_on_condition_cell(then_block, else_block);
+    frames.end_block();
 
-    begin_block(then_block);
+    frames.begin_block(then_block);
     if (!lower_statements(statement.then_body)) {
         return false;
     }
-    set_next_dispatch_block(join_block);
-    end_block();
+    frames.set_next_dispatch_block(join_block);
+    frames.end_block();
 
-    begin_block(else_block);
+    frames.begin_block(else_block);
     if (!lower_statements(statement.else_body)) {
         return false;
     }
-    set_next_dispatch_block(join_block);
-    end_block();
+    frames.set_next_dispatch_block(join_block);
+    frames.end_block();
 
-    begin_block(join_block);
+    frames.begin_block(join_block);
     return true;
 }
 

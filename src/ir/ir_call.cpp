@@ -19,7 +19,7 @@ struct CallFrameGuard {
         : context(context_in),
           callee_name(std::move(name)),
           saved_locals(context.locals),
-          saved_frame(context.frame_ptr) {
+          saved_frame(context.frames.frame_ptr) {
         context.inlining.insert(callee_name);
     }
 
@@ -29,7 +29,7 @@ struct CallFrameGuard {
     ~CallFrameGuard() {
         context.inlining.erase(callee_name);
         context.locals = std::move(saved_locals);
-        context.frame_ptr = saved_frame;
+        context.frames.frame_ptr = saved_frame;
     }
 };
 
@@ -40,7 +40,7 @@ struct CallFrameGuard {
 /// so an argument reusing that name (`f1(x)` where the caller also has `x`)
 /// would read the fresh callee slot instead of the caller's variable.
 ///
-/// The window is reserved from `arg_park_cursor` up front, so a call nested in
+/// The window is reserved from `frames.arg_park_cursor` up front, so a call nested in
 /// an argument parks above cells this call has not filled yet.
 [[nodiscard]] bool eval_args_to_park(LoweringContext& context,
                                      const FunctionDefinition& callee,
@@ -53,8 +53,8 @@ struct CallFrameGuard {
             ++scalar_count;
         }
     }
-    std::size_t park = context.scratch.arg_park_base + context.arg_park_cursor;
-    context.arg_park_cursor += scalar_count;
+    std::size_t park = context.scratch.arg_park_base + context.frames.arg_park_cursor;
+    context.frames.arg_park_cursor += scalar_count;
     for (std::size_t i = 0; i < callee.parameters.size(); ++i) {
         const Parameter& parameter = callee.parameters[i];
         const Expression& argument = args[i];
@@ -108,7 +108,7 @@ bool LoweringContext::bind_call_argument(const Parameter& parameter,
     // The value already sits in `park_cell`. Copy it down and only then publish
     // the name: evaluating here would let the parameter shadow the caller's
     // variable of the same name.
-    const std::size_t cell = frame_ptr++;
+    const std::size_t cell = frames.frame_ptr++;
     emitter.copy_cell(park_cell, cell);
     locals[parameter.name] = LocalBinding{
         cell, 1, parameter.is_mutable, false, parameter.type};
@@ -152,9 +152,9 @@ bool LoweringContext::plan_callee_locals(
                 statement.array_length == 0 ? 1 : statement.array_length;
             const bool is_array = statement.array_length > 0;
             locals.emplace(statement.name,
-                           LocalBinding{frame_ptr, length, statement.is_mutable,
+                           LocalBinding{frames.frame_ptr, length, statement.is_mutable,
                                         is_array, statement.type});
-            frame_ptr += length;
+            frames.frame_ptr += length;
         }
         if (statement.kind == StatementKind::If) {
             if (!plan_callee_locals(statement.then_body) ||
@@ -185,7 +185,7 @@ bool LoweringContext::emit_main_call(const Expression& expression,
         return false;
     }
 
-    const std::size_t saved_park = arg_park_cursor;
+    const std::size_t saved_park = frames.arg_park_cursor;
     std::vector<std::size_t> scalar_parks;
     if (!eval_args_to_park(*this, callee, expression.elements, scalar_parks)) {
         return false;
@@ -206,10 +206,10 @@ bool LoweringContext::emit_main_call(const Expression& expression,
         }
         emitter.copy_cell(scalar_parks[park_index++], slot++);
     }
-    arg_park_cursor = saved_park;  // parks have been copied into frame slots
+    frames.arg_park_cursor = saved_park;  // parks have been copied into frame slots
 
     emitter.set_immediate(tape.depth_cell, 0);
-    set_next_dispatch_block(function_entry_id.at(callee.name));
+    frames.set_next_dispatch_block(frames.function_entry_id.at(callee.name));
     emit_dispatch_loop();
     if (callee.return_type != TypeName::Void) {
         emitter.copy_cell(tape.return_cell, dest_cell);
@@ -240,7 +240,7 @@ bool LoweringContext::emit_stack_call(const Expression& expression,
         }
     }
 
-    const std::size_t saved_park = arg_park_cursor;
+    const std::size_t saved_park = frames.arg_park_cursor;
     std::vector<std::size_t> scalar_parks;
     if (!eval_args_to_park(*this, callee, expression.elements, scalar_parks)) {
         return false;
@@ -256,8 +256,8 @@ bool LoweringContext::emit_stack_call(const Expression& expression,
     for (std::size_t park : scalar_parks) {
         emitter.copy_cell(park, slot++);
     }
-    arg_park_cursor = saved_park;  // parks have been copied into frame slots
-    set_next_dispatch_block(function_entry_id.at(callee.name));
+    frames.arg_park_cursor = saved_park;  // parks have been copied into frame slots
+    frames.set_next_dispatch_block(frames.function_entry_id.at(callee.name));
     return true;
 }
 
@@ -273,12 +273,12 @@ bool LoweringContext::lower_call_binding(const Expression& call,
         if (!inside_stack_function) {
             return emit_main_call(call, dest_cell, allow_void);
         }
-        const std::size_t cont = allocate_block_id();
+        const std::size_t cont = frames.allocate_block_id();
         if (!emit_stack_call(call, cont, allow_void)) {
             return false;
         }
-        end_block();
-        begin_block(cont);
+        frames.end_block();
+        frames.begin_block(cont);
         if (!allow_void || it->second->return_type != TypeName::Void) {
             emitter.copy_cell(tape.return_cell, dest_cell);
         }
@@ -324,7 +324,7 @@ bool LoweringContext::eval_call(const Expression& expression,
 
     // Evaluate arguments first, while the caller's bindings are still the
     // active ones, then bind. See `eval_args_to_park`.
-    const std::size_t saved_park = arg_park_cursor;
+    const std::size_t saved_park = frames.arg_park_cursor;
     std::vector<std::size_t> scalar_parks;
     if (!eval_args_to_park(*this, callee, expression.elements, scalar_parks)) {
         return false;
@@ -335,7 +335,7 @@ bool LoweringContext::eval_call(const Expression& expression,
     if (!bind_call_arguments(callee, expression.elements, scalar_parks)) {
         return false;
     }
-    arg_park_cursor = saved_park;  // parks have been copied into frame slots
+    frames.arg_park_cursor = saved_park;  // parks have been copied into frame slots
     if (!plan_callee_locals(callee.statements)) {
         return false;
     }
