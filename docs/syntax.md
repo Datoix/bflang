@@ -4,38 +4,10 @@ This file tracks what the **compiler currently accepts**.
 
 ## Current program shape
 
-See [`examples/minimal.bfl`](../examples/minimal.bfl) (living showcase).
-
-```bfl
-fun add1(uint8 x) -> uint8
-    x + 1
-end
-
-fun bump(mut uint8[3] xs) -> void
-    xs[0] = xs[0] + 1;
-end
-
-fun main() -> uint8
-    mut uint8[3] digits = [1, 2, 3];
-    mut uint8 acc = 0;
-    bump(digits);
-    for mut uint8 k = 0; k < 3; k = k + 1
-        if k == 0
-            continue;
-        end
-        acc = acc + digits[k];
-        if k == 1
-            break;
-        end
-    end
-    acc = acc - 1;
-    acc = add1(acc);
-    acc = (acc * 4) / 2;
-    print acc + '0';
-    print '\n';
-    acc
-end
-```
+[`examples/minimal.bfl`](../examples/minimal.bfl) is the living showcase: it
+demonstrates every feature the compiler currently accepts, and it grows with
+each language slice. There is deliberately no copy of it here — the embedded
+sample that used to live in this spot drifted out of date.
 
 Compiles to Brainfuck that leaves the function result in tape cell 0. `print` writes one byte (BF `.`). Char literals are uint8 values. Fixed `uint8[N]` arrays are contiguous tape cells. Acyclic helpers are inlined; recursive functions use a bounded call stack (see [`ir.md`](ir.md)).
 
