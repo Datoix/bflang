@@ -41,27 +41,6 @@ namespace bflang {
     return cells;
 }
 
-void assign_scratch_cells(TapeLayout& tape, std::size_t base) {
-    std::size_t next = base;
-    tape.copy_temp = next++;
-    tape.work0 = next++;
-    tape.work1 = next++;
-    tape.work2 = next++;
-    tape.arith_counter = next++;
-    tape.arith_operand = next++;
-    tape.division_latch = next++;
-    tape.bit_acc = next++;
-    tape.condition_cell = next++;
-    tape.secondary_arm = next++;
-    tape.zero_probe = next++;
-    tape.break_flag = next++;
-    tape.continue_flag = next++;
-    tape.statement_gate = next++;
-    tape.index_flag = next++;
-    tape.dispatch_flag = next++;
-    tape.arg_park_base = next++;
-}
-
 const char* local_declaration_error(TypeName type, std::size_t array_length,
                                     StatementKind kind) {
     if (kind == StatementKind::For &&

@@ -6,12 +6,27 @@ Pipeline:
 source → lexer → AST → lower_to_ir → IrModule → Brainfuck codegen → .bf
 ```
 
-**Lowering** turns the AST into a flat list of absolute tape-cell ops. There is
-one mutable context per compile (`LoweringContext` in `include/bflang/ir/lowering.hpp`):
-shared tape layout, locals, and instruction stream. Methods live in several
-`.cpp` files (`ir_emit`, `ir_expression`, `ir_statement`, `ir_call`, `ir_plan`,
-`ir_frame`, `ir_dispatch`, entry in `ir.cpp`) but remain one type—because they
-all need the same scratches and `emit`.
+**Lowering** turns the AST into a flat list of absolute tape-cell ops. One
+mutable context per compile (`LoweringContext` in `include/bflang/ir/lowering.hpp`)
+holds the variable table and the AST → IR logic, and drives the narrower types
+described below. Expression and statement lowering live in `ir_expression` /
+`ir_statement`, call binding in `ir_call`, layout planning in `ir_plan`, the
+stack-call body walker in `ir_dispatch`, frame save/restore in `ir_frame`, and
+the entry point in `ir.cpp`.
+
+## Who owns what
+
+| Type | Header | Responsibility |
+|------|--------|----------------|
+| `Emitter` | `ir/emitter.hpp` | The instruction stream — the only place tape ops are appended, and whether they land in the module or in the dispatch block being built. |
+| `Frames` | `ir/frames.hpp` | Where the next frame starts (`frame_ptr`, `arg_park_cursor`) and which dispatch blocks exist. |
+| `Scratch` | `ir/scratch.hpp` | Named compiler temporaries, assigned by one counter. |
+| `TapeLayout` | `ir/tape_layout.hpp` | Where each region starts. |
+| `LoweringContext` | `ir/lowering.hpp` | AST → IR proper: variables, expressions, statements, call binding. Frame *save/restore* stays here because it composes `is_zero_into` rather than bookkeeping frame positions. |
+
+Keeping these separate is what stops a feature from reaching into unrelated
+cells: a temporary has to be named in `Scratch`, and an instruction has to go
+through `Emitter`.
 
 ## Tape layout
 
@@ -21,8 +36,10 @@ all need the same scratches and `emit`.
 [active frame window — stride cells]
 [depth | fn_id | return_value]
 [saved frames — max_call_depth × stride]
-[scratch pool: copy_temp | work0–2 | arith_* | flags | arg_park…]
+[scratch pool — Scratch, assigned upward from here]
 ```
+
+`TapeLayout`:
 
 | Cell | Role |
 |------|------|
@@ -33,6 +50,11 @@ all need the same scratches and `emit`.
 | `fn_id_cell` | dispatch selector (`0` = leave dispatch) |
 | `return_cell` | parked non-void call result |
 | stack | saved active frames (`kMaxCallDepth` deep) |
+
+`Scratch` — one cell each, contiguous from the pool base:
+
+| Cell | Role |
+|------|------|
 | `copy_temp` | temporary for CopyCell/AddCell expanders only |
 | `work0`…`work2` | general expression temps |
 | `arith_counter` / `arith_operand` | mul/div working cells; bitwise left/right copies |
@@ -46,7 +68,7 @@ all need the same scratches and `emit`.
 | `statement_gate` | skips remaining loop-body stmts after break/continue |
 | `index_flag` | match flag for variable array indexing |
 | `dispatch_flag` | dispatch loop latch / parked continuation |
-| `arg_park_base` | scalar args while saving the active frame |
+| `arg_park_base` | base for scalar argument parking (`Frames::arg_park_cursor` offsets from it) |
 
 Cell 0 is reserved so CopyCell/AddCell (which use `copy_temp`) never alias the
 result when the scratch pool would otherwise start at 0.

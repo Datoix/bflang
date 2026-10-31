@@ -3,6 +3,9 @@ add_library(bflang
     frontend/lexer.cpp
     frontend/parser.cpp
     ir/ir.cpp
+    ir/emit.cpp
+    ir/scratch.cpp
+    ir/frames.cpp
     ir/ir_emit.cpp
     ir/ir_expression.cpp
     ir/ir_statement.cpp

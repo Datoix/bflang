@@ -78,6 +78,7 @@ std::optional<IrModule> lower_to_ir(const Program& program,
         stack_base + kMaxCallDepth * frame_stride;
 
     TapeLayout tape{};
+    Scratch scratch{};
     tape.result_cell = 0;
     tape.frame_base = frame_base;
     tape.frame_stride = frame_stride;
@@ -86,30 +87,31 @@ std::optional<IrModule> lower_to_ir(const Program& program,
     tape.fn_id_cell = fn_id_cell;
     tape.return_cell = return_cell;
     tape.stack_base = stack_base;
-    assign_scratch_cells(tape, scratch_base);
+    assign_scratch_cells(scratch, scratch_base);
 
     LoweringContext lowering{diagnostics, program, std::move(functions)};
     lowering.locals = planned;
     lowering.recursive_functions = recursive;
     lowering.tape = tape;
-    lowering.frame_ptr = frame_base;
-    lowering.module.scratch_cell = tape.copy_temp;
-    lowering.module.depth_cell = tape.depth_cell;
-    lowering.module.fn_id_cell = tape.fn_id_cell;
-    lowering.module.return_cell = tape.return_cell;
-    lowering.module.active_frame_base = tape.frame_base;
-    lowering.module.stack_base = tape.stack_base;
-    lowering.module.frame_stride = tape.frame_stride;
-    lowering.module.max_call_depth = tape.max_call_depth;
+    lowering.scratch = scratch;
+    lowering.frames.frame_ptr = frame_base;
+    lowering.emitter.module.scratch_cell = scratch.copy_temp;
+    lowering.emitter.module.depth_cell = tape.depth_cell;
+    lowering.emitter.module.fn_id_cell = tape.fn_id_cell;
+    lowering.emitter.module.return_cell = tape.return_cell;
+    lowering.emitter.module.active_frame_base = tape.frame_base;
+    lowering.emitter.module.stack_base = tape.stack_base;
+    lowering.emitter.module.frame_stride = tape.frame_stride;
+    lowering.emitter.module.max_call_depth = tape.max_call_depth;
 
     if (!recursive.empty() && !lowering.lower_stack_functions()) {
         return std::nullopt;
     }
     // Recursive lowering clears `locals` for each stack body — restore main.
     lowering.locals = planned;
-    lowering.frame_ptr = frame_base;
+    lowering.frames.frame_ptr = frame_base;
     lowering.inside_stack_function = false;
-    lowering.block_sink = nullptr;
+    lowering.emitter.block_sink = nullptr;
 
     if (!lowering.lower_statements(main->statements)) {
         return std::nullopt;
@@ -117,11 +119,11 @@ std::optional<IrModule> lower_to_ir(const Program& program,
     if (!lowering.eval_into(main->result, tape.result_cell)) {
         return std::nullopt;
     }
-    lowering.go_to(tape.result_cell);
+    lowering.emitter.go_to(tape.result_cell);
     if (diagnostics.has_errors()) {
         return std::nullopt;
     }
-    return std::move(lowering.module);
+    return std::move(lowering.emitter.module);
 }
 
 std::string format_ir_module(const IrModule& module) {

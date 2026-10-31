@@ -61,15 +61,15 @@ TEST_CASE("scratch cells are assigned once each from the pool base", "[ir]") {
     // Contiguity from `base` is what proves distinctness. Two features sharing
     // a scratch cell is exactly the bug class this guards against (an earlier
     // uint16 branch borrowed `arg_park_base` and clobbered parked call args).
-    bflang::TapeLayout tape{};
-    bflang::assign_scratch_cells(tape, 40);
+    bflang::Scratch scratch{};
+    bflang::assign_scratch_cells(scratch, 40);
     const std::array<std::size_t, 17> cells{
-        tape.copy_temp,      tape.work0,          tape.work1,
-        tape.work2,          tape.arith_counter,  tape.arith_operand,
-        tape.division_latch, tape.bit_acc,        tape.condition_cell,
-        tape.secondary_arm,  tape.zero_probe,     tape.break_flag,
-        tape.continue_flag,  tape.statement_gate, tape.index_flag,
-        tape.dispatch_flag,  tape.arg_park_base};
+        scratch.copy_temp,      scratch.work0,          scratch.work1,
+        scratch.work2,          scratch.arith_counter,  scratch.arith_operand,
+        scratch.division_latch, scratch.bit_acc,        scratch.condition_cell,
+        scratch.secondary_arm,  scratch.zero_probe,     scratch.break_flag,
+        scratch.continue_flag,  scratch.statement_gate, scratch.index_flag,
+        scratch.dispatch_flag,  scratch.arg_park_base};
     for (std::size_t index = 0; index < cells.size(); ++index) {
         CHECK(cells[index] == 40 + index);
     }

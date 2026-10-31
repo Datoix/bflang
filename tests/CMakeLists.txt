@@ -6,7 +6,20 @@ add_executable(bflang_tests
     frontend/lexer_tests.cpp
     frontend/parser_tests.cpp
     ir/ir_format_tests.cpp
-    codegen/literal_main_tests.cpp
+    codegen/basics_tests.cpp
+    codegen/control_flow_tests.cpp
+    codegen/io_tests.cpp
+    codegen/arrays_tests.cpp
+    codegen/operators_tests.cpp
+    codegen/calls_tests.cpp
+    codegen/examples_tests.cpp
+    codegen/inlining_tests.cpp
+)
+
+# `tests/support/*.hpp` is included as `"support/..."` from every test file.
+target_include_directories(bflang_tests
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
 target_link_libraries(bflang_tests

@@ -1,0 +1,29 @@
+/// @file scratch.cpp
+/// Scratch cell allocation: one counter, declaration order.
+
+#include "bflang/ir/scratch.hpp"
+
+namespace bflang {
+
+void assign_scratch_cells(Scratch& scratch, std::size_t base) {
+    std::size_t next = base;
+    scratch.copy_temp = next++;
+    scratch.work0 = next++;
+    scratch.work1 = next++;
+    scratch.work2 = next++;
+    scratch.arith_counter = next++;
+    scratch.arith_operand = next++;
+    scratch.division_latch = next++;
+    scratch.bit_acc = next++;
+    scratch.condition_cell = next++;
+    scratch.secondary_arm = next++;
+    scratch.zero_probe = next++;
+    scratch.break_flag = next++;
+    scratch.continue_flag = next++;
+    scratch.statement_gate = next++;
+    scratch.index_flag = next++;
+    scratch.dispatch_flag = next++;
+    scratch.arg_park_base = next++;
+}
+
+}  // namespace bflang

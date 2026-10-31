@@ -87,6 +87,14 @@ TEST_CASE("lexer tokenizes character literals", "[frontend][lexer]") {
     CHECK(tokens[5].text == "'\\''");
     CHECK(tokens[6].kind == bflang::TokenKind::CharLiteral);
     CHECK(tokens[6].text == "'\\0'");
+    // Decoded by the lexer: the parser reads `char_value`, never the spelling.
+    CHECK(tokens[0].char_value == static_cast<std::uint8_t>('A'));
+    CHECK(tokens[1].char_value == static_cast<std::uint8_t>('\n'));
+    CHECK(tokens[2].char_value == static_cast<std::uint8_t>('\t'));
+    CHECK(tokens[3].char_value == static_cast<std::uint8_t>('\r'));
+    CHECK(tokens[4].char_value == static_cast<std::uint8_t>('\\'));
+    CHECK(tokens[5].char_value == static_cast<std::uint8_t>('\''));
+    CHECK(tokens[6].char_value == 0);
 }
 
 TEST_CASE("lexer rejects empty character literal", "[frontend][lexer]") {
