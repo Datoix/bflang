@@ -1,0 +1,79 @@
+// A Brainfuck interpreter, written in bflang, interpreting Brainfuck.
+//
+// The interpreted program lives in `prog` as decimal character codes, zero
+// terminated. `pc` walks it, `p` is the interpreted program's tape pointer, and
+// `[` / `]` are matched at runtime by scanning with a depth counter — which is
+// why the bracket branches are the biggest part of this file.
+//
+// The embedded program is `+++++[>++++++++++<-]>.`: five loops of ten, moved to
+// the second cell, then printed — the character `2`. Swap in a longer program
+// (a Hello World is 106 bytes) and expect seconds of runtime: every interpreted
+// step costs milliseconds, because each one runs the whole dispatch chain.
+fun main() -> uint8
+    mut uint8[24] prog = [43, 43, 43, 43, 43, 91, 62, 43, 43, 43, 43, 43, 43,
+                          43, 43, 43, 43, 60, 45, 93, 62, 46, 0, 0];
+    mut uint8[16] tape = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    mut uint8 p = 0;
+    mut uint8 pc = 0;
+    mut uint8 op = 0;
+    mut uint8 depth = 0;
+    mut uint8 ch = 0;
+
+    while prog[pc] != 0
+        op = prog[pc];
+        if op == '+'
+            tape[p] = tape[p] + 1;
+        end
+        if op == '-'
+            tape[p] = tape[p] - 1;
+        end
+        if op == '>'
+            p = p + 1;
+        end
+        if op == '<'
+            p = p - 1;
+        end
+        if op == '.'
+            print tape[p];
+        end
+        if op == ','
+            read ch;
+            tape[p] = ch;
+        end
+        if op == '['
+            // Skip forward past the matching `]` when the cell is zero.
+            if tape[p] == 0
+                depth = 1;
+                while depth != 0
+                    pc = pc + 1;
+                    if prog[pc] == '['
+                        depth = depth + 1;
+                    end
+                    if prog[pc] == ']'
+                        depth = depth - 1;
+                    end
+                end
+            end
+        end
+        if op == ']'
+            // Jump back to the matching `[` when the cell is nonzero.
+            if tape[p] != 0
+                depth = 1;
+                while depth != 0
+                    pc = pc - 1;
+                    if prog[pc] == '['
+                        depth = depth - 1;
+                    end
+                    if prog[pc] == ']'
+                        depth = depth + 1;
+                    end
+                end
+            end
+        end
+        pc = pc + 1;
+    end
+
+    print '\n';
+    // The interpreted program left its result in the second cell.
+    tape[1]
+end

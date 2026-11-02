@@ -95,6 +95,8 @@ struct LoweringContext {
     SourceLocation current_location{};
 
     void is_zero_into(std::size_t cell, std::size_t dest);
+    /// `dest = (cell == 0)` with no intermediate copy (index scans).
+    void is_zero_into_direct(std::size_t cell, std::size_t dest);
     void invert_bool(std::size_t cell);
     [[nodiscard]] bool load_uint8(const Expression& expression,
                                   std::size_t dest);
@@ -206,6 +208,11 @@ struct LoweringContext {
     [[nodiscard]] bool store_index(const std::string& name,
                                    const Expression& index,
                                    const Expression& value);
+    /// As above, with the value already evaluated into `value_cell`. Used by
+    /// `read a[i];`, where the byte arrives straight from stdin.
+    [[nodiscard]] bool store_index_from_cell(const std::string& name,
+                                             const Expression& index,
+                                             std::size_t value_cell);
     [[nodiscard]] bool eval_call(const Expression& expression,
                                  std::size_t dest_cell, bool allow_void);
     [[nodiscard]] bool lower_assignment(const Statement& statement);
