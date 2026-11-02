@@ -40,6 +40,9 @@ void assign_scratch_cells(Scratch& scratch, std::size_t base) {
     scratch.u16_work_a_hi = next++;
     scratch.u16_work_b_lo = next++;
     scratch.u16_work_b_hi = next++;
+    scratch.print_digits_base = next;
+    next += 5;  // one cell per decimal digit of a uint16
+    scratch.print_started = next++;
     scratch.arg_park_base = next++;
 }
 
