@@ -147,6 +147,9 @@ struct LoweringContext {
                             std::size_t remainder_cell);
     /// True when the pair in `value_cell` is nonzero.
     void uint16_is_nonzero_into(std::size_t value_cell, std::size_t dest_cell);
+    /// Emit the pair in `value_cell` as decimal text (no newline). Leading
+    /// zeros are suppressed; zero prints as `0`. `value_cell` is preserved.
+    void print_uint16(std::size_t value_cell);
     [[nodiscard]] bool eval_uint16_mul(const Expression& expression,
                                        std::size_t dest_cell);
     [[nodiscard]] bool eval_uint16_div_or_mod(const Expression& expression,

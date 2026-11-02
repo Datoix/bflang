@@ -59,7 +59,7 @@ StringLiteral := '"' { plain char | "\\" ( "n" | "t" | "r" | "\\" | "'" | '"' | 
 - Literal divisor `0` in `/` or `%` is a compile error. Runtime divisor `0` is undefined.
 - `and` / `or` are short-circuit, conditions only. At most one `and`/`or` per condition; nest with `(…)`.
 - `not` inverts a bool condition atom (true↔false / 0↔1). Conditions only; binds tighter than `and`/`or` (`not a and b` → `(not a) and b`). Nest with `(…)`.
-- `print` emits one stdout byte from an expression, or a whole string literal (each byte written inline — no string type, no loop). Strings are only valid as a `print` operand.
+- `print` emits one stdout byte from an expression, or a whole string literal (each byte written inline — no string type, no loop). Strings are only valid as a `print` operand. Printing a `uint16` writes its decimal digits (no raw bytes).
 - `read` stores one stdin byte into an existing `mut uint8` (BF `,`; EOF → 0).
 - Multiple functions allowed. Array params are shared (`mut uint8[N]` to write elements). Acyclic calls are inlined; recursive functions use the call stack (array params not allowed on recursive functions). Scalar args are copied into the callee frame. Bind a recursive call to a local before using it in a larger expression.
 - Void helpers omit a trailing result expression; void calls are statements only (`foo();`).
@@ -81,4 +81,4 @@ Compiler IR (AST → tape ops): see [`ir.md`](ir.md).
 
 ### Not yet
 
-`uint16` arrays / bitwise and shifts on `uint16`, structs, modules, `char` type keyword, printing a `uint16`, nested array indices.
+`uint16` arrays / bitwise and shifts on `uint16`, structs, modules, `char` type keyword, nested array indices.

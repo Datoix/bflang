@@ -77,6 +77,8 @@ through `Emitter`.
 | `u16_scratch_lo` / `_hi` | disposable pair copy (div comparison) |
 | `u16_work_a_lo` / `_hi` | multiplicand, or divisor snapshot for div |
 | `u16_work_b_lo` / `_hi` | mul countdown, or div remainder |
+| `print_digits_base` … `+ 4` | the five decimal digits of a `uint16` print, 10000s place first |
+| `print_started` | set once a significant digit has been emitted |
 | `arg_park_base` | base for scalar argument parking (`Frames::arg_park_cursor` offsets from it) |
 
 Cell 0 is reserved so CopyCell/AddCell (which use `copy_temp`) never alias the
@@ -117,6 +119,23 @@ clear: quotient 0, remainder unchanged, rather than an endless loop.
 Cost is O(value) per operation, so a mul by 65535 is 65535 pair adds at runtime.
 When both operands are literals the whole expression folds to a `SetImmediate`
 pair, which is the only reason a `65535 * 2` in a source file is usable.
+
+## Printing a `uint16`
+
+A pair has no single byte to hand to output, so `print x;` on a `uint16` writes
+decimal text. Digits are counted one place at a time — how many 10000s fit, then
+1000s, and so on into `print_digits_base` — which is at most 9 pair subtractions
+per digit, so ~24 for the whole value.
+
+Extracting digits by dividing by ten and reversing would be the obvious route,
+and it is what this started as, but the top digit alone costs `value / 10` loop
+iterations of a body that is already thousands of BF ops: printing 65535 took
+over 7,000 iterations and ran for seconds. Per-place counting keeps it instant.
+
+Emission walks the digits most significant first and suppresses leading zeros
+until `print_started` latches; a value of zero never latches, so it falls through
+to a final literal `0`. The value being printed is copied into `u16_left` first,
+so `print x;` leaves `x` intact.
 
 ## Calls
 

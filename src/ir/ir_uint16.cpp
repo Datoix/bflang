@@ -494,4 +494,86 @@ bool LoweringContext::eval_uint16_div_or_mod(const Expression& expression,
     return true;
 }
 
+void LoweringContext::print_uint16(std::size_t value_cell) {
+    // Work on a copy: `print x;` must not consume `x`.
+    copy_uint16(value_cell, scratch.u16_left_lo);
+
+    // Peel off decimal digits most significant first, one place at a time: the
+    // digit is how many times that place value still fits. Dividing by ten and
+    // then reversing would extract the same digits, but costs value/10 pair
+    // subtractions for the top digit alone — 65535 would be 7280 iterations of
+    // a loop whose body is itself thousands of BF ops. Counting per place is
+    // at most 9 per digit, so the whole print is ~24 subtractions.
+    const std::uint32_t place_values[5] = {10000, 1000, 100, 10, 1};
+
+    for (std::size_t index = 0; index < 5; ++index) {
+        const std::size_t digit = scratch.print_digits_base + index;
+        set_uint16_immediate(scratch.u16_right_lo, place_values[index]);
+        emitter.set_immediate(digit, 0);
+
+        // Latch = (remaining >= place). It has to be re-armed inside the body,
+        // so it cannot be the loop cell.
+        const auto arm_latch = [this] {
+            copy_uint16(scratch.u16_left_lo, scratch.u16_scratch_lo);
+            uint16_subtract_into(scratch.u16_scratch_lo, scratch.u16_right_lo);
+            emitter.copy_cell(scratch.u16_flag_b, scratch.u16_loop_gate);
+            invert_bool(scratch.u16_loop_gate);  // borrow was `>=`, so invert
+        };
+
+        arm_latch();
+        emitter.go_to(scratch.u16_loop_gate);
+        emitter.loop_open();
+        emitter.clear();
+
+        uint16_subtract_into(scratch.u16_left_lo, scratch.u16_right_lo);
+        emitter.go_to(digit);
+        emitter.add_immediate(1);
+        arm_latch();
+
+        emitter.go_to(scratch.u16_loop_gate);
+        emitter.loop_close();
+    }
+
+    // Emit most significant first, skipping zeros until something printed.
+    // `print_digits_base[0]` holds the 10000s place, so this runs forwards.
+    emitter.set_immediate(scratch.print_started, 0);
+    for (std::size_t index = 0; index < 5; ++index) {
+        const std::size_t digit = scratch.print_digits_base + index;
+
+        emitter.copy_cell(digit, scratch.work1);
+        is_zero_into(scratch.work1, scratch.u16_flag_a);
+        invert_bool(scratch.u16_flag_a);              // 1 when digit != 0
+        or_flag_into(scratch.u16_flag_a, scratch.print_started);
+
+        emitter.copy_cell(digit, scratch.work1);
+        emitter.go_to(scratch.work1);
+        emitter.add_immediate(48);                    // '0' + digit
+
+        // The gate is a drained copy, so `print_started` survives for the
+        // digits that follow.
+        emitter.copy_cell(scratch.print_started, scratch.work0);
+        emitter.go_to(scratch.work0);
+        emitter.loop_open();
+        emitter.clear();
+        emitter.go_to(scratch.work1);
+        emitter.emit(
+            IrInstruction{IrInstructionKind::OutputCell, scratch.work1, 0, 0});
+        emitter.go_to(scratch.work0);
+        emitter.loop_close();
+    }
+
+    // Zero never sets the flag, so it still owes the reader one digit.
+    is_zero_into(scratch.print_started, scratch.u16_flag_a);
+    emitter.set_immediate(scratch.work1, 48);
+    emitter.copy_cell(scratch.u16_flag_a, scratch.work0);
+    emitter.go_to(scratch.work0);
+    emitter.loop_open();
+    emitter.clear();
+    emitter.go_to(scratch.work1);
+    emitter.emit(IrInstruction{IrInstructionKind::OutputCell, scratch.work1, 0, 0});
+    emitter.go_to(scratch.work0);
+    emitter.loop_close();
+    emitter.go_to(scratch.work0);
+}
+
 }  // namespace bflang

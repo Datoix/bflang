@@ -745,6 +745,11 @@ bool LoweringContext::eval_into(const Expression& expression, std::size_t dest_c
             return eval_compare(expression, dest_cell);
         case ExpressionKind::ArrayLiteral:
             return false;
+        case ExpressionKind::StringLiteral:
+            // A string only ever reaches lowering as a `print` operand, where
+            // `lower_print` handles it; `expression_ok` has already rejected
+            // any other use with a location.
+            return false;
     }
     return false;
 }
