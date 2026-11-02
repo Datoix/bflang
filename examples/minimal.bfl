@@ -64,7 +64,7 @@ fun main() -> uint8
     mut uint16 slot = 2;
     acc = acc + (digits[slot] - 3);
     print acc + '0';
-    print '\n';
+    print " done\n";
     while i < 1
         i = i + 1;
     end
