@@ -87,3 +87,52 @@ TEST_CASE("codegen rejects a constant index past a wide array", "[codegen]") {
     CHECK(compile_fails_with(source, "array index out of bounds"));
 }
 
+
+TEST_CASE("read fills one array element", "[codegen][arrays]") {
+    const auto result = bflang_test::run_program(
+        "fun main() -> uint8\n"
+        "    mut uint8[3] a = [1, 2, 3];\n"
+        "    read a[1];\n"
+        "    print a[1];\n"
+        "    a[1]\n"
+        "end\n",
+        "Z");
+    CHECK(result.stdout_text == "Z");
+    CHECK(result.cell0 == static_cast<std::uint8_t>('Z'));
+}
+
+TEST_CASE("read into a slot leaves the other elements alone",
+          "[codegen][arrays]") {
+    const auto result = bflang_test::run_program(
+        "fun main() -> uint8\n"
+        "    mut uint8[3] a = [1, 2, 3];\n"
+        "    read a[2];\n"
+        "    print a[0];\n"
+        "    print a[1];\n"
+        "    print a[2];\n"
+        "    0\n"
+        "end\n",
+        "Q");
+    REQUIRE(result.stdout_text.size() == 3);
+    CHECK(result.stdout_text[0] == '\x01');
+    CHECK(result.stdout_text[1] == '\x02');
+    CHECK(result.stdout_text[2] == 'Q');
+}
+
+TEST_CASE("read into a slot rejects bad targets", "[codegen][arrays]") {
+    CHECK(bflang_test::compile_fails_with(
+        "fun main() -> uint8\n"
+        "    mut uint8 x = 0;\n"
+        "    read x[0];\n"
+        "    0\n"
+        "end\n",
+        "index requires an array"));
+    CHECK(bflang_test::compile_fails_with(
+        "fun main() -> uint8\n"
+        "    mut uint8[3] a = [0, 0, 0];\n"
+        "    read a[3];\n"
+        "    0\n"
+        "end\n",
+        "array index out of bounds"));
+}
+

@@ -13,6 +13,15 @@ TEST_CASE("codegen runs examples/minimal.bfl showcase", "[codegen]") {
     CHECK(result.stdout_text == "4 done\n");
 }
 
+TEST_CASE("codegen runs examples/demo/bf_interp.bfl", "[codegen]") {
+    // A Brainfuck interpreter written in the language, interpreting an embedded
+    // program (`+++++[>++++++++++<-]>.`). Bracket matching is a runtime scan, so
+    // this exercises nested loops, dynamic indexing and byte output together.
+    const auto result = run_source_file("examples/demo/bf_interp.bfl");
+    CHECK(result.stdout_text == "2\n");
+    CHECK(result.cell0 == 50);  // '2' — the interpreted program's result cell
+}
+
 TEST_CASE("codegen runs examples/demo/fibonacci.bfl", "[codegen]") {
     const auto result = run_source_file("examples/demo/fibonacci.bfl");
     CHECK(result.cell0 == 8);

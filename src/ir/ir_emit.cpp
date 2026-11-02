@@ -26,6 +26,23 @@ void LoweringContext::is_zero_into(std::size_t cell, std::size_t dest) {
         emitter.copy_cell(scratch.work2, dest);
     }
 
+/// `dest = (cell == 0)`, writing the flag straight into `dest`.
+///
+/// `is_zero_into` parks the flag in `work2` and then copies it out, which is two
+/// extra pointer crossings. In the index scans that runs once per array cell, so
+/// the copy is worth avoiding; it is safe here because the scan's flag cell is
+/// scratch that nothing else is holding.
+void LoweringContext::is_zero_into_direct(std::size_t cell,
+                                          std::size_t dest) {
+        emitter.set_immediate(dest, 1);
+        emitter.go_to(cell);
+        emitter.loop_open();
+        emitter.set_immediate(dest, 0);
+        emitter.go_to(cell);
+        emitter.clear();
+        emitter.loop_close();
+    }
+
 void LoweringContext::invert_bool(std::size_t cell) {
         emitter.set_immediate(scratch.work2, 1);
         emitter.go_to(cell);

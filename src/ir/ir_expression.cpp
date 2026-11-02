@@ -495,22 +495,29 @@ bool LoweringContext::eval_index(const Expression& expression,
     if (!index_needs_wide_scan(index, binding->length)) {
         // Cheap path: byte index over a byte-sized array. The index lives in
         // `zero_probe` so `dest_cell` can still be cleared (it may be `work0`).
+        //
+        // The index counts *down* as the scan walks past each cell, so the scan
+        // never materialises an offset: setting `work2 = offset` here would emit
+        // `offset` literal `+` ops per cell, which costs O(N^2) code. Every
+        // block tests the same cell, and `is_zero_into` destroys its input, so
+        // the test works on a copy.
         if (!eval_into(index, scratch.zero_probe)) {
             return false;
         }
         emitter.set_immediate(dest_cell, 0);
         for (std::size_t offset = 0; offset < binding->length; ++offset) {
             emitter.copy_cell(scratch.zero_probe, scratch.work1);
-            emitter.set_immediate(scratch.work2,
-                                  static_cast<std::uint8_t>(offset));
-            emitter.subtract_into(scratch.work2, scratch.work1);
-            is_zero_into(scratch.work1, scratch.index_flag);
+            is_zero_into_direct(scratch.work1, scratch.index_flag);
             emitter.go_to(scratch.index_flag);
             emitter.loop_open();
             emitter.copy_cell(binding->cell + offset, dest_cell);
             emitter.go_to(scratch.index_flag);
             emitter.clear();
             emitter.loop_close();
+            if (offset + 1 < binding->length) {
+                emitter.go_to(scratch.zero_probe);
+                emitter.sub_immediate(1);
+            }
         }
         return true;
     }
@@ -540,6 +547,16 @@ bool LoweringContext::eval_index(const Expression& expression,
 [[nodiscard]] bool LoweringContext::store_index(const std::string& name,
                                   const Expression& index,
                                   const Expression& value) {
+    // The value gets its own cell: `copy_temp` belongs to CopyCell, and the
+    // index scans reuse `work1` / `work2`.
+    if (!eval_into(value, scratch.work0)) {
+        return false;
+    }
+    return store_index_from_cell(name, index, scratch.work0);
+}
+
+[[nodiscard]] bool LoweringContext::store_index_from_cell(
+    const std::string& name, const Expression& index, std::size_t value_cell) {
     const auto binding = lookup_binding(name);
     if (!binding) {
         return false;
@@ -552,11 +569,6 @@ bool LoweringContext::eval_index(const Expression& expression,
         emit_error("cannot assign to immutable variable");
         return false;
     }
-    // The value gets its own cell: `copy_temp` belongs to CopyCell, and the
-    // index scans reuse `work1` / `work2`.
-    if (!eval_into(value, scratch.work0)) {
-        return false;
-    }
     if (index.kind == ExpressionKind::Index) {
         emit_error("nested array index is not supported");
         return false;
@@ -566,26 +578,28 @@ bool LoweringContext::eval_index(const Expression& expression,
             emit_error("array index out of bounds");
             return false;
         }
-        emitter.copy_cell(scratch.work0, binding->cell + index.value);
+        emitter.copy_cell(value_cell, binding->cell + index.value);
         return true;
     }
-    emitter.copy_cell(scratch.work0, scratch.index_value);
+    emitter.copy_cell(value_cell, scratch.index_value);
     if (!index_needs_wide_scan(index, binding->length)) {
+        // Byte scan; same countdown as `eval_index` (see the note there).
         if (!eval_into(index, scratch.zero_probe)) {
             return false;
         }
         for (std::size_t offset = 0; offset < binding->length; ++offset) {
             emitter.copy_cell(scratch.zero_probe, scratch.work1);
-            emitter.set_immediate(scratch.work2,
-                                  static_cast<std::uint8_t>(offset));
-            emitter.subtract_into(scratch.work2, scratch.work1);
-            is_zero_into(scratch.work1, scratch.index_flag);
+            is_zero_into_direct(scratch.work1, scratch.index_flag);
             emitter.go_to(scratch.index_flag);
             emitter.loop_open();
             emitter.copy_cell(scratch.index_value, binding->cell + offset);
             emitter.go_to(scratch.index_flag);
             emitter.clear();
             emitter.loop_close();
+            if (offset + 1 < binding->length) {
+                emitter.go_to(scratch.zero_probe);
+                emitter.sub_immediate(1);
+            }
         }
         return true;
     }
