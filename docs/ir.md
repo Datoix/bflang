@@ -86,17 +86,51 @@ result when the scratch pool would otherwise start at 0.
 
 ## Array indexing
 
-Two scans, chosen per access:
+### Layout
 
-- **byte index over ≤ 256 cells** — the offset counts up through `work1`/`work2`
-  and `dest` is written when the offset matches. Cheap, and what every existing
-  program uses.
-- **wider array or `uint16` index** — the index is copied into `index_lo`/
-  `index_hi` and counted *down* across the array; the countdown hits zero at the
-  requested offset. Correct for any `N`, but costs O(`N`) instructions per
-  access, so a 300-cell buffer is ~1.9 MB of Brainfuck per store+load pair.
+```
+cell        wall   (permanent 0: the return walk stops here)
+cell + 1    pad
+cell + 2 + 3k    data      of element k
+cell + 3 + 3k    countdown / breadcrumb
+cell + 4 + 3k    carry
+...
+             guard  (element N: out-of-range accesses land here)
+```
 
-Nested indices are rejected: both scans own the index scratch cells.
+The wall and the guard are zeroed at declaration, as are every element's two
+lanes; that is the invariant every walk relies on.
+
+### The byte walk (N ≤ 255)
+
+A runtime index is a fixed-size pointer walk, so the emitted code does **not**
+grow with `N` (~1.3 KB per access site, whatever the array length):
+
+1. **Seed** `C_0 = index`. The index is clamped onto the guard element first, so
+   an out-of-range access reads 0 / drops the store instead of walking off the
+   array.
+2. **Walk out** — `[-[- >>>+ <<<] + >>>]`. The count shrinks by one per element
+   and dies exactly on element `i`, leaving a 1 in each lane it passed.
+3. **Access** — load: copy `D_i` into `X_i` without destroying `D_i`; store: the
+   value rides outward in the carry lane and overwrites `D_i` here.
+4. **Walk home** — `<<<< [- >>>> [- <<<+ >>>] <<<<<<<]`. The breadcrumbs are the
+   way back: each iteration clears one and moves the carried value left, and the
+   loop ends on the wall, which is a *fixed* address. That is what makes the
+   pointer static again, so normal absolute instructions can resume.
+
+The fragments above are the ones validated in raw Brainfuck before the compiler
+changed; see [`o1-indexing.md`](o1-indexing.md) for the derivation and the spike
+results.
+
+### The wide path (arrays > 255 cells, or a `uint16` index)
+
+The index is copied into `index_lo`/`index_hi` and counted down across the
+array; the countdown hits zero at the requested offset. Still O(`N`) code per
+access, so a 300-cell buffer is expensive — the walk has not been extended to
+two-byte counters yet.
+
+Nested indices are rejected: the walks own the index scratch cells.
+
 
 ## `uint16` arithmetic
 

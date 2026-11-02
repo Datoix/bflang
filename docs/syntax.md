@@ -50,7 +50,7 @@ StringLiteral := '"' { plain char | "\\" ( "n" | "t" | "r" | "\\" | "'" | '"' | 
 - No silent narrowing: assigning a `uint16` to a `uint8` is a compile error, and an integer literal above 255 is a compile error in a `uint8` context.
 - Integer literals parse as `0..65535` and are untyped until used: they take the destination's type, so `mut uint16 w = 300; w = w + 200;` keeps 500.
 - Arrays: `uint8[N]` only (`N` ≥ 1). Init with `[…]` of length `N`. Index with `a[i]`; assign `a[i] = …` requires `mut`.
-- Index expressions are `uint8` or `uint16`. Constant index ≥ `N` is a compile error. A byte index over an array of ≤ 256 cells scans cheaply; wider arrays and `uint16` indices use a 16-bit countdown, costing O(`N`) instructions per access. Nested indexing (`a[b[i]]`) is not supported. Runtime OOB is undefined: a read yields 0, a store is dropped.
+- Index expressions are `uint8` or `uint16`. Constant index ≥ `N` is a compile error. A byte index over an array of ≤ 255 cells is a fixed-size *walk* (see [`ir.md`](ir.md)), so code size does not grow with `N`; wider arrays and `uint16` indices use a 16-bit countdown, which still costs O(`N`) instructions per access. Each element occupies **3 tape cells** (data, countdown, carry) plus a wall and a guard cell per array. Nested indexing (`a[b[i]]`) is not supported. Runtime OOB reads 0 and drops the store.
 - Char literals are uint8 byte values (no separate `char` type yet).
 - Escapes (chars and strings): `\n` `\t` `\r` `\\` `\'` `\"` `\0`.
 - Arithmetic: `+`, `-`, `*`, `/`, `%`, unary `-` (uint8 wrap). At most one binary operator per expression; nest with `(…)`.
