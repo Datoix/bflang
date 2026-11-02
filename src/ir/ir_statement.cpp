@@ -56,6 +56,12 @@ namespace bflang {
                 emitter.set_immediate(binding->cell + 2 + kArrayStride * i + 1, 0);
                 emitter.set_immediate(binding->cell + 2 + kArrayStride * i + 2, 0);
             }
+            // The guard element (index `length`) must be clean too: an
+            // out-of-range access walks onto it.
+            emitter.set_immediate(
+                binding->cell + 2 + kArrayStride * binding->length + 1, 0);
+            emitter.set_immediate(
+                binding->cell + 2 + kArrayStride * binding->length + 2, 0);
             return true;
         }
         if (statement.type != TypeName::Uint8 &&

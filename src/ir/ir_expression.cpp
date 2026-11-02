@@ -461,7 +461,7 @@ bool LoweringContext::index_needs_wide_scan(const Expression& index,
                                             std::size_t length) const {
     // A uint16 index needs the wide scan even in a small array; a byte index
     // only needs it when the array itself exceeds 256 cells.
-    return length > 256 || holds_uint16(index);
+    return length > 255 || holds_uint16(index);
 }
 
 bool LoweringContext::eval_index(const Expression& expression,
@@ -499,14 +499,34 @@ bool LoweringContext::eval_index(const Expression& expression,
         // fragments: the count shrinks by one per element and dies on element i,
         // leaving 1s behind; the return walk consumes those and stops on the
         // wall, which is a known cell again.
-        if (!eval_into(index, scratch.zero_probe)) {
+        if (!eval_into(index, scratch.index_lo)) {
             return false;
         }
+        // Clamp an out-of-range index onto the guard element, so a read there
+        // sees 0 and a store is discarded (the documented OOB contract).
+        emitter.set_immediate(scratch.work1,
+                              static_cast<std::uint8_t>(binding->length));
+        emitter.copy_cell(scratch.index_lo, scratch.index_hi);
+        less_than_into(scratch.index_hi, scratch.work1, scratch.index_flag);
+        emitter.set_immediate(scratch.work1, 1);
+        emitter.go_to(scratch.index_flag);
+        emitter.loop_open();
+        emitter.set_immediate(scratch.work1, 0);
+        emitter.go_to(scratch.index_flag);
+        emitter.clear();
+        emitter.loop_close();
+        emitter.go_to(scratch.work1);
+        emitter.loop_open();
+        emitter.set_immediate(scratch.index_lo,
+                              static_cast<std::uint8_t>(binding->length));
+        emitter.go_to(scratch.work1);
+        emitter.clear();
+        emitter.loop_close();
         const std::size_t wall = binding->cell;
         const std::size_t count0 = binding->cell + 3;
         const std::size_t carry0 = binding->cell + 4;
         emitter.set_immediate(dest_cell, 0);
-        emitter.copy_cell(scratch.zero_probe, count0);  // seed C_0 = index
+        emitter.copy_cell(scratch.index_lo, count0);  // seed C_0 = index
         emitter.go_to(count0);
         emitter.walk_begin(count0);
 
@@ -627,13 +647,33 @@ bool LoweringContext::eval_index(const Expression& expression,
     if (!index_needs_wide_scan(index, binding->length)) {
         // Same walk as `eval_index`, but the value rides outward in the carry
         // lane and is deposited on element i (`docs/o1-indexing.md`).
-        if (!eval_into(index, scratch.zero_probe)) {
+        if (!eval_into(index, scratch.index_lo)) {
             return false;
         }
+        // Clamp an out-of-range index onto the guard element, so a read there
+        // sees 0 and a store is discarded (the documented OOB contract).
+        emitter.set_immediate(scratch.work1,
+                              static_cast<std::uint8_t>(binding->length));
+        emitter.copy_cell(scratch.index_lo, scratch.index_hi);
+        less_than_into(scratch.index_hi, scratch.work1, scratch.index_flag);
+        emitter.set_immediate(scratch.work1, 1);
+        emitter.go_to(scratch.index_flag);
+        emitter.loop_open();
+        emitter.set_immediate(scratch.work1, 0);
+        emitter.go_to(scratch.index_flag);
+        emitter.clear();
+        emitter.loop_close();
+        emitter.go_to(scratch.work1);
+        emitter.loop_open();
+        emitter.set_immediate(scratch.index_lo,
+                              static_cast<std::uint8_t>(binding->length));
+        emitter.go_to(scratch.work1);
+        emitter.clear();
+        emitter.loop_close();
         const std::size_t wall = binding->cell;
         const std::size_t count0 = binding->cell + 3;
         const std::size_t carry0 = binding->cell + 4;
-        emitter.copy_cell(scratch.zero_probe, count0);   // seed C_0 = index
+        emitter.copy_cell(scratch.index_lo, count0);   // seed C_0 = index
         emitter.copy_cell(scratch.index_value, carry0);  // value into X_0
         emitter.go_to(count0);
         emitter.walk_begin(count0);
@@ -685,6 +725,10 @@ bool LoweringContext::eval_index(const Expression& expression,
         emitter.rel_loop_close();
 
         emitter.walk_end(wall);
+        // Discard anything an out-of-range store put on the guard element, so
+        // the contract stays "store dropped" (and a later OOB read sees 0).
+        emitter.set_immediate(binding->cell + 2 + kArrayStride * binding->length,
+                              0);
         return true;
     }
     if (!load_index_countdown(index)) {

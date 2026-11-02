@@ -44,7 +44,7 @@ inline constexpr std::size_t kArrayStride = 3;
 
 /// Tape cells an array of `length` elements occupies.
 [[nodiscard]] constexpr std::size_t array_cells(std::size_t length) {
-    return 2 + kArrayStride * length;  // wall + pad + 3 per element
+    return 2 + kArrayStride * (length + 1);  // wall + pad + 3 per element; +1 guard element
 }
 
 
