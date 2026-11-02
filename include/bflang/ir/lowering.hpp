@@ -136,6 +136,22 @@ struct LoweringContext {
     void or_flag_into(std::size_t flag_cell, std::size_t dest_cell);
     /// `dest_cell` pair -= 1 (mod 65536).
     void decrement_uint16(std::size_t dest_cell);
+    /// `dest_cell` pair += 1 (mod 65536).
+    void increment_uint16(std::size_t dest_cell);
+    /// `dest_cell` pair *= `source_cell` pair (mod 65536); `source_cell` is
+    /// consumed. Repeated addition: O(value) runtime, constant code size.
+    void uint16_multiply_into(std::size_t dest_cell, std::size_t source_cell);
+    /// `dividend_cell` pair becomes the quotient, `remainder_cell` the
+    /// remainder, for `dividend / divisor`. `divisor_cell` is consumed.
+    void uint16_divide_into(std::size_t dividend_cell, std::size_t divisor_cell,
+                            std::size_t remainder_cell);
+    /// True when the pair in `value_cell` is nonzero.
+    void uint16_is_nonzero_into(std::size_t value_cell, std::size_t dest_cell);
+    [[nodiscard]] bool eval_uint16_mul(const Expression& expression,
+                                       std::size_t dest_cell);
+    [[nodiscard]] bool eval_uint16_div_or_mod(const Expression& expression,
+                                              std::size_t dest_cell,
+                                              bool modulo);
     [[nodiscard]] bool eval_uint16_add_or_sub(const Expression& expression,
                                               std::size_t dest_cell,
                                               bool subtract);

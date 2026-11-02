@@ -73,6 +73,10 @@ through `Emitter`.
 | `u16_flag_a` / `_b` / `_c` | carry, borrow, and comparison flags |
 | `index_value` | byte parked across a `name[i] = value` scan |
 | `index_lo` / `index_hi` | 16-bit index countdown for the wide array scan |
+| `u16_loop_gate` | latch for the `uint16` mul/div repeat loops (re-armed inside the body) |
+| `u16_scratch_lo` / `_hi` | disposable pair copy (div comparison) |
+| `u16_work_a_lo` / `_hi` | multiplicand, or divisor snapshot for div |
+| `u16_work_b_lo` / `_hi` | mul countdown, or div remainder |
 | `arg_park_base` | base for scalar argument parking (`Frames::arg_park_cursor` offsets from it) |
 
 Cell 0 is reserved so CopyCell/AddCell (which use `copy_temp`) never alias the
@@ -91,6 +95,28 @@ Two scans, chosen per access:
   access, so a 300-cell buffer is ~1.9 MB of Brainfuck per store+load pair.
 
 Nested indices are rejected: both scans own the index scratch cells.
+
+## `uint16` arithmetic
+
+Add/subtract work per byte and recover carry/borrow by comparing the byte before
+and after (bflang byte arithmetic wraps at 256). Multiply and divide are *value*
+loops, not bit loops, so they cost runtime rather than code size:
+
+- **multiply** — `dest = 0`, then repeat the right operand's times: `dest += left`.
+- **divide** — move the dividend into `u16_work_b`, zero the quotient, then while
+  `u16_work_b >= divisor`: `u16_work_b -= divisor`, `dest += 1`.
+
+A repeat loop needs a latch it can re-arm inside its own body, which a plain
+`LoopOpen`/`LoopClose` on the loop cell cannot do — hence `u16_loop_gate`: the
+body clears it, does the work, then recomputes it from the counter. Both operands
+are snapshotted into `u16_work_a`/`u16_work_b` before the loop so that a
+destination which aliases an operand (nesting can produce `dest == source`) still
+works. A zero divisor is caught when literal, and otherwise leaves the latch
+clear: quotient 0, remainder unchanged, rather than an endless loop.
+
+Cost is O(value) per operation, so a mul by 65535 is 65535 pair adds at runtime.
+When both operands are literals the whole expression folds to a `SetImmediate`
+pair, which is the only reason a `65535 * 2` in a source file is usable.
 
 ## Calls
 
