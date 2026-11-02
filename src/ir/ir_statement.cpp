@@ -265,6 +265,16 @@ bool LoweringContext::lower_if_with_loops(const Statement& statement) {
             }
             return true;
         }
+        // A pair prints as decimal text rather than one raw byte: a `uint16`
+        // has no single byte to hand to output.
+        if (holds_uint16(statement.expression)) {
+            if (!eval_into_as(statement.expression, scratch.u16_left_lo,
+                              TypeName::Uint16)) {
+                return false;
+            }
+            print_uint16(scratch.u16_left_lo);
+            return true;
+        }
         if (!eval_into(statement.expression, scratch.work0)) {
             return false;
         }

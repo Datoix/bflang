@@ -1,6 +1,6 @@
 /// @file uint16_tests.cpp
-/// Two-cell values: storage, carry/borrow arithmetic, comparisons, products and
-/// quotients, calls.
+/// Two-cell values: storage, carry/borrow arithmetic, comparisons, products,
+/// quotients, decimal printing, calls.
 ///
 /// `main` still returns `uint8`, so results are observed by comparing the
 /// 16-bit value against a literal and copying a flag into the return cell.
@@ -235,6 +235,80 @@ TEST_CASE("byte products stay byte-sized", "[codegen][uint16]") {
               "end\n") == 1);
 }
 
+TEST_CASE("uint16 prints in decimal", "[codegen][uint16]") {
+    // A pair has no single byte to hand to output, so print peels off decimal
+    // digits instead of emitting a raw byte.
+    const auto result = run_program(
+        "fun main() -> uint8\n"
+        "mut uint16 big = 300 + 400;\n"
+        "print big;\n"
+        "print \"|\";\n"
+        "0\n"
+        "end\n");
+    CHECK(result.stdout_text == "700|");
+}
+
+TEST_CASE("uint16 print suppresses leading zeros", "[codegen][uint16]") {
+    const auto result = run_program(
+        "fun main() -> uint8\n"
+        "mut uint16 a = 0;\n"
+        "mut uint16 b = 7;\n"
+        "mut uint16 c = 42;\n"
+        "mut uint16 d = 1000;\n"
+        "print a;\n"
+        "print \"|\";\n"
+        "print b;\n"
+        "print \"|\";\n"
+        "print c;\n"
+        "print \"|\";\n"
+        "print d;\n"
+        "0\n"
+        "end\n");
+    CHECK(result.stdout_text == "0|7|42|1000");
+}
+
+TEST_CASE("uint16 prints the largest value", "[codegen][uint16]") {
+    const auto result = run_program(
+        "fun main() -> uint8\n"
+        "mut uint16 top = 65535;\n"
+        "print top;\n"
+        "0\n"
+        "end\n");
+    CHECK(result.stdout_text == "65535");
+}
+
+TEST_CASE("uint16 print leaves the printed value intact", "[codegen][uint16]") {
+    // Printing copies the pair; a second print of the same variable has to
+    // produce the same text and the value has to still compare equal.
+    const auto result = run_program(
+        "fun main() -> uint8\n"
+        "mut uint16 value = 4096;\n"
+        "print value;\n"
+        "print \"|\";\n"
+        "print value;\n"
+        "mut uint8 ok = 0;\n"
+        "if value == 4096\n"
+        "ok = 1;\n"
+        "end\n"
+        "ok\n"
+        "end\n");
+    CHECK(result.stdout_text == "4096|4096");
+    CHECK(result.cell0 == 1);
+}
+
+TEST_CASE("uint16 prints a computed product", "[codegen][uint16]") {
+    // Exercises printing an expression rather than a variable, so the value
+    // arrives in the print scratch pair already evaluated.
+    const auto result = run_program(
+        "fun main() -> uint8\n"
+        "mut uint16 a = 123;\n"
+        "mut uint16 b = 45;\n"
+        "print (a * b);\n"
+        "0\n"
+        "end\n");
+    CHECK(result.stdout_text == "5535");
+}
+
 TEST_CASE("uint16 rejects narrowing and unsupported storage",
           "[codegen][uint16]") {
     // Narrowing.
@@ -251,8 +325,7 @@ TEST_CASE("uint16 rejects narrowing and unsupported storage",
     // Arrays stay byte-sized.
     CHECK(compile_fails_with("fun main() -> uint8\nmut uint16[4] a = [0, 0, 0, 0];\n0\nend\n",
                              "only uint8 arrays"));
-    // print / read stay byte-oriented.
-    CHECK(compile_fails("fun main() -> uint8\nmut uint16 w = 1;\nprint w;\n0\nend\n"));
+    // read stays byte-oriented; print now accepts a pair (as decimal text).
     CHECK(compile_fails("fun main() -> uint8\nmut uint16 w = 1;\nread w;\n0\nend\n"));
     // for-init stays uint8.
     CHECK(compile_fails_with(

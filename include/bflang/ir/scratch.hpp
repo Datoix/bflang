@@ -56,6 +56,10 @@ struct Scratch {
     std::size_t u16_work_a_hi = 0;
     std::size_t u16_work_b_lo = 0;   ///< Mul countdown / div remainder.
     std::size_t u16_work_b_hi = 0;
+    /// Five decimal digits of a `uint16`, least significant at offset 0.
+    std::size_t print_digits_base = 0;
+    /// 1 once a non-zero digit has been emitted (leading-zero suppression).
+    std::size_t print_started = 0;
     /// Absolute parking for scalar args while saving the active frame.
     std::size_t arg_park_base = 0;
 };
