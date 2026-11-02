@@ -19,23 +19,11 @@
 // a runtime scan, so an unmatched `[` stops at the end of the program instead of
 // wandering off. A loop that never terminates still needs `--max-steps N`.
 fun main() -> uint8
-    mut uint8[255] prog = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    mut uint8[64] prog = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    mut uint8[16] tape = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    mut uint8[8] tape = [0, 0, 0, 0, 0, 0, 0, 0];
     mut uint8 len = 0;
     mut uint8 p = 0;
     mut uint8 pc = 0;
@@ -49,7 +37,7 @@ fun main() -> uint8
     // yields at end of input, which would otherwise spin forever).
     read ch;
     while (ch != 10) and (ch != 0)
-        if len < 255
+        if len < 64
             prog[len] = ch;
             len = len + 1;
         end
@@ -62,6 +50,11 @@ fun main() -> uint8
     end
 
     while pc < len
+        // Keep the tape pointer in range: the compiler is told not to guard
+        // array accesses (`--no-bounds-check`), so the source owns the bound.
+        if p >= 8
+            p = 0;
+        end
         op = prog[pc];
         if op == '+'
             tape[p] = tape[p] + 1;
