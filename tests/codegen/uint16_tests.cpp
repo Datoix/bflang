@@ -1,5 +1,6 @@
 /// @file uint16_tests.cpp
-/// Two-cell values: storage, carry/borrow arithmetic, comparisons, calls.
+/// Two-cell values: storage, carry/borrow arithmetic, comparisons, products and
+/// quotients, calls.
 ///
 /// `main` still returns `uint8`, so results are observed by comparing the
 /// 16-bit value against a literal and copying a flag into the return cell.
@@ -135,6 +136,103 @@ TEST_CASE("uint16 accumulates byte array elements", "[codegen][uint16]") {
               "ok\n"
               "end\n")
               .cell0 == 1);
+}
+
+TEST_CASE("uint16 multiplies across the byte boundary", "[codegen][uint16]") {
+    // 300 * 300 = 90000, which wraps to 24464: both cells carry the result.
+    CHECK(run_flag(
+              "mut uint16 a = 300;\n"
+              "mut uint16 b = 300;\n"
+              "if (a * b) == 24464\n"
+              "ok = 1;\n"
+              "end\n") == 1);
+}
+
+TEST_CASE("uint16 multiplies by a literal", "[codegen][uint16]") {
+    CHECK(run_flag(
+              "mut uint16 a = 123;\n"
+              "if (a * 45) == 5535\n"
+              "ok = 1;\n"
+              "end\n") == 1);
+}
+
+TEST_CASE("uint16 multiply by zero and by one", "[codegen][uint16]") {
+    CHECK(run_flag(
+              "mut uint16 a = 300;\n"
+              "if (a * 0) == 0\n"
+              "ok = 1;\n"
+              "end\n") == 1);
+    CHECK(run_flag(
+              "mut uint16 a = 300;\n"
+              "if (a * 1) == 300\n"
+              "ok = 1;\n"
+              "end\n") == 1);
+}
+
+TEST_CASE("uint16 literal products and quotients fold", "[codegen][uint16]") {
+    // Unfolded, 65535 * 2 would be 65535 runtime iterations of a pair add.
+    CHECK(run_flag(
+              "mut uint16 sum = 65535 * 2;\n"
+              "if sum == 65534\n"
+              "ok = 1;\n"
+              "end\n") == 1);
+    CHECK(run_flag(
+              "mut uint16 q = 65535 / 10;\n"
+              "if q == 6553\n"
+              "ok = 1;\n"
+              "end\n") == 1);
+    CHECK(run_flag(
+              "mut uint16 r = 65535 % 10;\n"
+              "if r == 5\n"
+              "ok = 1;\n"
+              "end\n") == 1);
+}
+
+TEST_CASE("uint16 divides and takes remainders", "[codegen][uint16]") {
+    CHECK(run_flag(
+              "mut uint16 a = 1000;\n"
+              "mut uint16 b = 7;\n"
+              "if (a / b) == 142\n"
+              "ok = 1;\n"
+              "end\n") == 1);
+    CHECK(run_flag(
+              "mut uint16 a = 1000;\n"
+              "mut uint16 b = 7;\n"
+              "if (a % b) == 6\n"
+              "ok = 1;\n"
+              "end\n") == 1);
+}
+
+TEST_CASE("uint16 divides by ten", "[codegen][uint16]") {
+    // The decimal-print path: repeated subtraction by 10 has to stay exact
+    // through the byte boundary.
+    CHECK(run_flag(
+              "mut uint16 a = 4321;\n"
+              "if (a / 10) == 432\n"
+              "ok = 1;\n"
+              "end\n") == 1);
+    CHECK(run_flag(
+              "mut uint16 a = 4321;\n"
+              "if (a % 10) == 1\n"
+              "ok = 1;\n"
+              "end\n") == 1);
+}
+
+TEST_CASE("uint16 division by a zero literal is rejected", "[codegen][uint16]") {
+    CHECK(compile_fails_with(
+        "fun main() -> uint8\nmut uint16 a = 5;\nmut uint16 b = a / 0;\nb\nend\n",
+        "division by zero"));
+}
+
+TEST_CASE("byte products stay byte-sized", "[codegen][uint16]") {
+    // Promotion happens only when an operand really holds a pair; otherwise a
+    // `*` would cost two cells and up to 65k iterations for no reason.
+    CHECK(run_flag(
+              "mut uint8 a = 200;\n"
+              "mut uint8 b = 200;\n"
+              "if (a * b) == 64\n"  // 40000 mod 256
+              "ok = 1;\n"
+              "end\n") == 1);
 }
 
 TEST_CASE("uint16 rejects narrowing and unsupported storage",

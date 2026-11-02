@@ -63,7 +63,7 @@ TEST_CASE("scratch cells are assigned once each from the pool base", "[ir]") {
     // uint16 branch borrowed `arg_park_base` and clobbered parked call args).
     bflang::Scratch scratch{};
     bflang::assign_scratch_cells(scratch, 40);
-    const std::array<std::size_t, 27> cells{
+    const std::array<std::size_t, 34> cells{
         scratch.copy_temp,      scratch.work0,          scratch.work1,
         scratch.work2,          scratch.arith_counter,  scratch.arith_operand,
         scratch.division_latch, scratch.bit_acc,        scratch.condition_cell,
@@ -72,7 +72,10 @@ TEST_CASE("scratch cells are assigned once each from the pool base", "[ir]") {
         scratch.dispatch_flag,  scratch.u16_left_lo,    scratch.u16_left_hi,
         scratch.u16_right_lo,   scratch.u16_right_hi,   scratch.u16_flag_a,
         scratch.u16_flag_b,     scratch.u16_flag_c,     scratch.index_value,
-        scratch.index_lo,       scratch.index_hi,       scratch.arg_park_base};
+        scratch.index_lo,       scratch.index_hi,       scratch.u16_loop_gate,
+        scratch.u16_scratch_lo, scratch.u16_scratch_hi, scratch.u16_work_a_lo,
+        scratch.u16_work_a_hi,  scratch.u16_work_b_lo,  scratch.u16_work_b_hi,
+        scratch.arg_park_base};
     for (std::size_t index = 0; index < cells.size(); ++index) {
         CHECK(cells[index] == 40 + index);
     }

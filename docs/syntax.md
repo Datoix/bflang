@@ -46,7 +46,7 @@ StringLiteral := '"' { plain char | "\\" ( "n" | "t" | "r" | "\\" | "'" | '"' | 
 
 - Entry for codegen must be `main() -> uint8` with no parameters.
 - Locals: `uint8`, `uint16`, or `bool` (immutable by default; `mut` to assign). `for` init is scalar `uint8` only.
-- `uint16` values occupy two little-endian tape cells (`lo`, then `hi`). Supported: `+`, `-`, and comparisons; operands widen implicitly from `uint8`, so a byte array can accumulate into a `uint16`. No `uint16[N]`, no `*` `/` `%`, bitwise, or shifts.
+- `uint16` values occupy two little-endian tape cells (`lo`, then `hi`). Supported: `+`, `-`, `*`, `/`, `%`, and comparisons; operands widen implicitly from `uint8`, so a byte array can accumulate into a `uint16`. `*` and `/` are repeated addition/subtraction, so runtime cost is O(value) and code size is constant; literal-only operands fold at compile time. No `uint16[N]`, no bitwise or shifts.
 - No silent narrowing: assigning a `uint16` to a `uint8` is a compile error, and an integer literal above 255 is a compile error in a `uint8` context.
 - Integer literals parse as `0..65535` and are untyped until used: they take the destination's type, so `mut uint16 w = 300; w = w + 200;` keeps 500.
 - Arrays: `uint8[N]` only (`N` ≥ 1). Init with `[…]` of length `N`. Index with `a[i]`; assign `a[i] = …` requires `mut`.
@@ -81,4 +81,4 @@ Compiler IR (AST → tape ops): see [`ir.md`](ir.md).
 
 ### Not yet
 
-`uint16` arrays / mul-div-bitwise, structs, modules, `char` type keyword, printing a `uint16`, nested array indices.
+`uint16` arrays / bitwise and shifts on `uint16`, structs, modules, `char` type keyword, printing a `uint16`, nested array indices.

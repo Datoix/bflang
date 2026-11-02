@@ -47,6 +47,15 @@ struct Scratch {
     std::size_t index_value = 0;   ///< Byte being stored by `name[i] = value`.
     std::size_t index_lo = 0;      ///< Remaining index countdown, lo.
     std::size_t index_hi = 0;      ///< Remaining index countdown, hi.
+    /// Loop latch for the `uint16` arithmetic loops (mul/div are repeated
+    /// add/sub, which need a gate that can be re-armed inside the body).
+    std::size_t u16_loop_gate = 0;
+    std::size_t u16_scratch_lo = 0;  ///< Internal pair copy (div comparison).
+    std::size_t u16_scratch_hi = 0;
+    std::size_t u16_work_a_lo = 0;   ///< Multiplicand / divisor snapshot.
+    std::size_t u16_work_a_hi = 0;
+    std::size_t u16_work_b_lo = 0;   ///< Mul countdown / div remainder.
+    std::size_t u16_work_b_hi = 0;
     /// Absolute parking for scalar args while saving the active frame.
     std::size_t arg_park_base = 0;
 };
