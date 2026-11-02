@@ -625,24 +625,66 @@ bool LoweringContext::eval_index(const Expression& expression,
     }
     emitter.copy_cell(value_cell, scratch.index_value);
     if (!index_needs_wide_scan(index, binding->length)) {
-        // Byte scan; same countdown as `eval_index` (see the note there).
+        // Same walk as `eval_index`, but the value rides outward in the carry
+        // lane and is deposited on element i (`docs/o1-indexing.md`).
         if (!eval_into(index, scratch.zero_probe)) {
             return false;
         }
-        for (std::size_t offset = 0; offset < binding->length; ++offset) {
-            emitter.copy_cell(scratch.zero_probe, scratch.work1);
-            is_zero_into_direct(scratch.work1, scratch.index_flag);
-            emitter.go_to(scratch.index_flag);
-            emitter.loop_open();
-            emitter.copy_cell(scratch.index_value, binding->cell + 2 + kArrayStride * offset);
-            emitter.go_to(scratch.index_flag);
-            emitter.clear();
-            emitter.loop_close();
-            if (offset + 1 < binding->length) {
-                emitter.go_to(scratch.zero_probe);
-                emitter.sub_immediate(1);
-            }
-        }
+        const std::size_t wall = binding->cell;
+        const std::size_t count0 = binding->cell + 3;
+        const std::size_t carry0 = binding->cell + 4;
+        emitter.copy_cell(scratch.zero_probe, count0);   // seed C_0 = index
+        emitter.copy_cell(scratch.index_value, carry0);  // value into X_0
+        emitter.go_to(count0);
+        emitter.walk_begin(count0);
+
+        // out, carrying the value: [-[- >>>+ <<<] + > [- <<<+ >>>] >>]
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_move_right(3);
+        emitter.rel_add(1);
+        emitter.rel_move_left(3);
+        emitter.rel_loop_close();
+        emitter.rel_add(1);
+        emitter.rel_move_right(1);  // -> X_k
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_move_right(3);  // X_k -> X_{k+1}
+        emitter.rel_add(1);
+        emitter.rel_move_left(3);
+        emitter.rel_loop_close();
+        emitter.rel_move_right(2);  // -> C_{k+1}
+        emitter.rel_loop_close();
+
+        // deposit on element i: overwrite D_i from X_i
+        emitter.rel_move_right(1);  // -> X_i
+        emitter.rel_move_left(2);   // -> D_i
+        emitter.rel_clear();
+        emitter.rel_move_right(2);  // -> X_i
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_move_left(2);
+        emitter.rel_add(1);
+        emitter.rel_move_right(2);
+        emitter.rel_loop_close();
+
+        // home: same breadcrumb walk as the load
+        emitter.rel_move_left(4);
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_move_right(4);
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_move_left(3);
+        emitter.rel_add(1);
+        emitter.rel_move_right(3);
+        emitter.rel_loop_close();
+        emitter.rel_move_left(7);
+        emitter.rel_loop_close();
+
+        emitter.walk_end(wall);
         return true;
     }
     if (!load_index_countdown(index)) {
