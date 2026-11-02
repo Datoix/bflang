@@ -14,6 +14,7 @@
 /// See `docs/ir.md`.
 
 #include "bflang/common/diagnostics.hpp"
+#include "bflang/compile.hpp"
 #include "bflang/frontend/ast.hpp"
 
 #include <cstdint>
@@ -42,6 +43,18 @@ enum class IrInstructionKind {
     LoopClose,      ///< `]`
     OutputCell,     ///< `.` on `source_cell`.
     InputCell,      ///< `,` into `destination_cell` (EOF → 0).
+    // Relative ops: the pointer is at a *data-dependent* cell, so only deltas
+    // known at compile time are legal. Used to walk an array to a runtime index
+    // (`docs/o1-indexing.md`) instead of unrolling one block per element.
+    WalkBegin,      ///< Marker: walk starts with the pointer at `source_cell`.
+    WalkEnd,        ///< Marker: the walk lands back on `source_cell` (known).
+    RelMoveRight,   ///< `>` × `source_cell`.
+    RelMoveLeft,    ///< `<` × `source_cell`.
+    RelAdd,         ///< `+` × `immediate`.
+    RelSub,         ///< `-` × `immediate`.
+    RelClear,       ///< `[-]` on the current cell.
+    RelLoopOpen,    ///< `[` on the current cell.
+    RelLoopClose,   ///< `]` on the current cell.
 };
 
 struct IrInstruction {
@@ -73,8 +86,9 @@ struct IrModule {
 };
 
 /// AST → IR. Requires `main() -> uint8` with no parameters.
-[[nodiscard]] std::optional<IrModule> lower_to_ir(const Program& program,
-                                                  Diagnostics& diagnostics);
+[[nodiscard]] std::optional<IrModule> lower_to_ir(
+    const Program& program, Diagnostics& diagnostics,
+    CompileOptions options = {});
 
 /// One instruction per line for debugging (e.g. `CopyCell 2 -> 4`).
 [[nodiscard]] std::string format_ir_module(const IrModule& module);

@@ -18,7 +18,7 @@ namespace bflang {
                     cells +=
                         statement.array_length == 0
                             ? cells_for_type(statement.type)
-                            : statement.array_length;
+                            : array_cells(statement.array_length);
                 }
                 if (statement.kind == StatementKind::If) {
                     walk(statement.then_body);
@@ -86,7 +86,7 @@ void collect_main_locals(const std::vector<Statement>& statements,
                                          statement.type});
             next_cell += statement.array_length == 0
                              ? cells_for_type(statement.type)
-                             : statement.array_length;
+                             : array_cells(statement.array_length);
         }
         if (statement.kind == StatementKind::If) {
             collect_main_locals(statement.then_body, planned, next_cell,

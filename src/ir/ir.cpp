@@ -11,7 +11,8 @@
 namespace bflang {
 
 std::optional<IrModule> lower_to_ir(const Program& program,
-                                    Diagnostics& diagnostics) {
+                                    Diagnostics& diagnostics,
+                                    CompileOptions options) {
     if (program.functions.empty()) {
         diagnostics.emit(DiagnosticSeverity::Error, {},
                          "expected at least one function");
@@ -91,6 +92,7 @@ std::optional<IrModule> lower_to_ir(const Program& program,
     assign_scratch_cells(scratch, scratch_base);
 
     LoweringContext lowering{diagnostics, program, std::move(functions)};
+    lowering.bounds_check = options.bounds_check;
     lowering.locals = planned;
     lowering.recursive_functions = recursive;
     lowering.tape = tape;
@@ -164,6 +166,35 @@ std::string format_ir_module(const IrModule& module) {
                 break;
             case IrInstructionKind::InputCell:
                 out << "InputCell -> " << instruction.destination_cell << '\n';
+                break;
+            case IrInstructionKind::WalkBegin:
+                out << "WalkBegin " << instruction.source_cell << '\n';
+                break;
+            case IrInstructionKind::WalkEnd:
+                out << "WalkEnd " << instruction.source_cell << '\n';
+                break;
+            case IrInstructionKind::RelMoveRight:
+                out << "RelMoveRight " << instruction.source_cell << '\n';
+                break;
+            case IrInstructionKind::RelMoveLeft:
+                out << "RelMoveLeft " << instruction.source_cell << '\n';
+                break;
+            case IrInstructionKind::RelAdd:
+                out << "RelAdd " << static_cast<int>(instruction.immediate)
+                    << '\n';
+                break;
+            case IrInstructionKind::RelSub:
+                out << "RelSub " << static_cast<int>(instruction.immediate)
+                    << '\n';
+                break;
+            case IrInstructionKind::RelClear:
+                out << "RelClear\n";
+                break;
+            case IrInstructionKind::RelLoopOpen:
+                out << "RelLoopOpen\n";
+                break;
+            case IrInstructionKind::RelLoopClose:
+                out << "RelLoopClose\n";
                 break;
         }
     }

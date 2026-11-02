@@ -461,7 +461,7 @@ bool LoweringContext::index_needs_wide_scan(const Expression& index,
                                             std::size_t length) const {
     // A uint16 index needs the wide scan even in a small array; a byte index
     // only needs it when the array itself exceeds 256 cells.
-    return length > 256 || holds_uint16(index);
+    return length > 255 || holds_uint16(index);
 }
 
 bool LoweringContext::eval_index(const Expression& expression,
@@ -489,36 +489,101 @@ bool LoweringContext::eval_index(const Expression& expression,
             emit_error("array index out of bounds");
             return false;
         }
-        emitter.copy_cell(binding->cell + index.value, dest_cell);
+        emitter.copy_cell(binding->cell + 2 + kArrayStride * index.value, dest_cell);
         return true;
     }
     if (!index_needs_wide_scan(index, binding->length)) {
-        // Cheap path: byte index over a byte-sized array. The index lives in
-        // `zero_probe` so `dest_cell` can still be cleared (it may be `work0`).
-        //
-        // The index counts *down* as the scan walks past each cell, so the scan
-        // never materialises an offset: setting `work2 = offset` here would emit
-        // `offset` literal `+` ops per cell, which costs O(N^2) code. Every
-        // block tests the same cell, and `is_zero_into` destroys its input, so
-        // the test works on a copy.
-        if (!eval_into(index, scratch.zero_probe)) {
+        // Walk to element `i` instead of unrolling a block per cell
+        // (`docs/o1-indexing.md`). Layout: wall, pad, then 3 cells per element
+        // (data, countdown/breadcrumb, carry). Offsets below match the verified
+        // fragments: the count shrinks by one per element and dies on element i,
+        // leaving 1s behind; the return walk consumes those and stops on the
+        // wall, which is a known cell again.
+        if (!eval_into(index, scratch.index_lo)) {
             return false;
         }
-        emitter.set_immediate(dest_cell, 0);
-        for (std::size_t offset = 0; offset < binding->length; ++offset) {
-            emitter.copy_cell(scratch.zero_probe, scratch.work1);
-            is_zero_into_direct(scratch.work1, scratch.index_flag);
-            emitter.go_to(scratch.index_flag);
-            emitter.loop_open();
-            emitter.copy_cell(binding->cell + offset, dest_cell);
-            emitter.go_to(scratch.index_flag);
-            emitter.clear();
-            emitter.loop_close();
-            if (offset + 1 < binding->length) {
-                emitter.go_to(scratch.zero_probe);
-                emitter.sub_immediate(1);
-            }
+        // Clamp an out-of-range index onto the guard element, so a read there
+        // sees 0 and a store is discarded (the documented OOB contract). Skip it
+        // when the source has already proven the index is in range.
+        if (bounds_check) {
+        emitter.set_immediate(scratch.work1,
+                              static_cast<std::uint8_t>(binding->length));
+        emitter.copy_cell(scratch.index_lo, scratch.index_hi);
+        less_than_into(scratch.index_hi, scratch.work1, scratch.index_flag);
+        emitter.set_immediate(scratch.work1, 1);
+        emitter.go_to(scratch.index_flag);
+        emitter.loop_open();
+        emitter.set_immediate(scratch.work1, 0);
+        emitter.go_to(scratch.index_flag);
+        emitter.clear();
+        emitter.loop_close();
+        emitter.go_to(scratch.work1);
+        emitter.loop_open();
+        emitter.set_immediate(scratch.index_lo,
+                              static_cast<std::uint8_t>(binding->length));
+        emitter.go_to(scratch.work1);
+        emitter.clear();
+        emitter.loop_close();
         }
+        const std::size_t wall = binding->cell;
+        const std::size_t count0 = binding->cell + 3;
+        const std::size_t carry0 = binding->cell + 4;
+        emitter.set_immediate(dest_cell, 0);
+        emitter.copy_cell(scratch.index_lo, count0);  // seed C_0 = index
+        emitter.go_to(count0);
+        emitter.walk_begin(count0);
+
+        // out: [-[- >>>+ <<<] + >>>]
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_move_right(3);
+        emitter.rel_add(1);
+        emitter.rel_move_left(3);
+        emitter.rel_loop_close();
+        emitter.rel_add(1);
+        emitter.rel_move_right(3);
+        emitter.rel_loop_close();
+
+        // D_i -> X_i without destroying D_i (C_i is free): <[- >+ >+ < <] >[- <+ >] >
+        emitter.rel_move_left(1);
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_move_right(1);
+        emitter.rel_add(1);
+        emitter.rel_move_right(1);
+        emitter.rel_add(1);
+        emitter.rel_move_left(2);
+        emitter.rel_loop_close();
+        emitter.rel_move_right(1);
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_move_left(1);
+        emitter.rel_add(1);
+        emitter.rel_move_right(1);
+        emitter.rel_loop_close();
+        emitter.rel_move_right(1);
+
+        // home: <<<< [- >>>> [- <<<+ >>>] <<<<<<<]
+        emitter.rel_move_left(4);
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_move_right(4);
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_move_left(3);
+        emitter.rel_add(1);
+        emitter.rel_move_right(3);
+        emitter.rel_loop_close();
+        emitter.rel_move_left(7);
+        emitter.rel_loop_close();
+
+        emitter.walk_end(wall);
+        emitter.copy_cell(carry0, dest_cell);
+        // The carry lane must be zero at rest, or the next walk's home pass
+        // would add its value into this leftover.
+        emitter.set_immediate(carry0, 0);
         return true;
     }
     if (!load_index_countdown(index)) {
@@ -533,7 +598,7 @@ bool LoweringContext::eval_index(const Expression& expression,
         zero_uint16_into(scratch.index_lo, scratch.index_flag);
         emitter.go_to(scratch.index_flag);
         emitter.loop_open();
-        emitter.copy_cell(binding->cell + offset, dest_cell);
+        emitter.copy_cell(binding->cell + 2 + kArrayStride * offset, dest_cell);
         emitter.go_to(scratch.index_flag);
         emitter.clear();
         emitter.loop_close();
@@ -578,29 +643,98 @@ bool LoweringContext::eval_index(const Expression& expression,
             emit_error("array index out of bounds");
             return false;
         }
-        emitter.copy_cell(value_cell, binding->cell + index.value);
+        emitter.copy_cell(value_cell, binding->cell + 2 + kArrayStride * index.value);
         return true;
     }
     emitter.copy_cell(value_cell, scratch.index_value);
     if (!index_needs_wide_scan(index, binding->length)) {
-        // Byte scan; same countdown as `eval_index` (see the note there).
-        if (!eval_into(index, scratch.zero_probe)) {
+        // Same walk as `eval_index`, but the value rides outward in the carry
+        // lane and is deposited on element i (`docs/o1-indexing.md`).
+        if (!eval_into(index, scratch.index_lo)) {
             return false;
         }
-        for (std::size_t offset = 0; offset < binding->length; ++offset) {
-            emitter.copy_cell(scratch.zero_probe, scratch.work1);
-            is_zero_into_direct(scratch.work1, scratch.index_flag);
-            emitter.go_to(scratch.index_flag);
-            emitter.loop_open();
-            emitter.copy_cell(scratch.index_value, binding->cell + offset);
-            emitter.go_to(scratch.index_flag);
-            emitter.clear();
-            emitter.loop_close();
-            if (offset + 1 < binding->length) {
-                emitter.go_to(scratch.zero_probe);
-                emitter.sub_immediate(1);
-            }
+        // Clamp an out-of-range index onto the guard element, so a read there
+        // sees 0 and a store is discarded (the documented OOB contract). Skip it
+        // when the source has already proven the index is in range.
+        if (bounds_check) {
+        emitter.set_immediate(scratch.work1,
+                              static_cast<std::uint8_t>(binding->length));
+        emitter.copy_cell(scratch.index_lo, scratch.index_hi);
+        less_than_into(scratch.index_hi, scratch.work1, scratch.index_flag);
+        emitter.set_immediate(scratch.work1, 1);
+        emitter.go_to(scratch.index_flag);
+        emitter.loop_open();
+        emitter.set_immediate(scratch.work1, 0);
+        emitter.go_to(scratch.index_flag);
+        emitter.clear();
+        emitter.loop_close();
+        emitter.go_to(scratch.work1);
+        emitter.loop_open();
+        emitter.set_immediate(scratch.index_lo,
+                              static_cast<std::uint8_t>(binding->length));
+        emitter.go_to(scratch.work1);
+        emitter.clear();
+        emitter.loop_close();
         }
+        const std::size_t wall = binding->cell;
+        const std::size_t count0 = binding->cell + 3;
+        const std::size_t carry0 = binding->cell + 4;
+        emitter.copy_cell(scratch.index_lo, count0);   // seed C_0 = index
+        emitter.copy_cell(scratch.index_value, carry0);  // value into X_0
+        emitter.go_to(count0);
+        emitter.walk_begin(count0);
+
+        // out, carrying the value: [-[- >>>+ <<<] + > [- <<<+ >>>] >>]
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_move_right(3);
+        emitter.rel_add(1);
+        emitter.rel_move_left(3);
+        emitter.rel_loop_close();
+        emitter.rel_add(1);
+        emitter.rel_move_right(1);  // -> X_k
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_move_right(3);  // X_k -> X_{k+1}
+        emitter.rel_add(1);
+        emitter.rel_move_left(3);
+        emitter.rel_loop_close();
+        emitter.rel_move_right(2);  // -> C_{k+1}
+        emitter.rel_loop_close();
+
+        // deposit on element i: overwrite D_i from X_i
+        emitter.rel_move_right(1);  // -> X_i
+        emitter.rel_move_left(2);   // -> D_i
+        emitter.rel_clear();
+        emitter.rel_move_right(2);  // -> X_i
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_move_left(2);
+        emitter.rel_add(1);
+        emitter.rel_move_right(2);
+        emitter.rel_loop_close();
+
+        // home: same breadcrumb walk as the load
+        emitter.rel_move_left(4);
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_move_right(4);
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_move_left(3);
+        emitter.rel_add(1);
+        emitter.rel_move_right(3);
+        emitter.rel_loop_close();
+        emitter.rel_move_left(7);
+        emitter.rel_loop_close();
+
+        emitter.walk_end(wall);
+        // Discard anything an out-of-range store put on the guard element, so
+        // the contract stays "store dropped" (and a later OOB read sees 0).
+        emitter.set_immediate(binding->cell + 2 + kArrayStride * binding->length,
+                              0);
         return true;
     }
     if (!load_index_countdown(index)) {
@@ -610,7 +744,7 @@ bool LoweringContext::eval_index(const Expression& expression,
         zero_uint16_into(scratch.index_lo, scratch.index_flag);
         emitter.go_to(scratch.index_flag);
         emitter.loop_open();
-        emitter.copy_cell(scratch.index_value, binding->cell + offset);
+        emitter.copy_cell(scratch.index_value, binding->cell + 2 + kArrayStride * offset);
         emitter.go_to(scratch.index_flag);
         emitter.clear();
         emitter.loop_close();

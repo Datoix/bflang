@@ -152,7 +152,8 @@ bool LoweringContext::plan_callee_locals(
             locals.emplace(statement.name,
                            LocalBinding{frames.frame_ptr, length, statement.is_mutable,
                                         is_array, statement.type});
-            frames.frame_ptr += is_array ? length : cells_for_type(statement.type);
+            frames.frame_ptr +=
+                is_array ? array_cells(length) : cells_for_type(statement.type);
         }
         if (statement.kind == StatementKind::If) {
             if (!plan_callee_locals(statement.then_body) ||

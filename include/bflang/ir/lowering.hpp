@@ -36,6 +36,17 @@ struct LocalBinding {
     return type == TypeName::Uint16 ? 2 : 1;
 }
 
+/// Cells per array element: data, countdown/breadcrumb, carry.
+///
+/// The walk in `docs/o1-indexing.md` needs the countdown to sit next to the
+/// data it selects, so an array is interleaved rather than packed.
+inline constexpr std::size_t kArrayStride = 3;
+
+/// Tape cells an array of `length` elements occupies.
+[[nodiscard]] constexpr std::size_t array_cells(std::size_t length) {
+    return 2 + kArrayStride * (length + 1);  // wall + pad + 3 per element; +1 guard element
+}
+
 
 [[nodiscard]] bool is_numeric_literal(ExpressionKind kind);
 
@@ -87,6 +98,8 @@ struct LoweringContext {
     Scratch scratch;
     Frames frames;
     std::size_t loop_depth = 0;
+    /// Emit array bounds guards (see `CompileOptions::bounds_check`).
+    bool bounds_check = true;
 
     /// True while lowering a recursive function body into a dispatch block.
     bool inside_stack_function = false;

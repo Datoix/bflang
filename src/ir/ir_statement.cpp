@@ -43,12 +43,25 @@ namespace bflang {
                 emit_error("array literal length mismatch");
                 return false;
             }
+            // Wall (cell) and pad (cell + 1) must be zero: the return walk
+            // stops on the wall, which is how the pointer becomes static again.
+            emitter.set_immediate(binding->cell, 0);
+            emitter.set_immediate(binding->cell + 1, 0);
             for (std::size_t i = 0; i < binding->length; ++i) {
                 if (!eval_into(statement.expression.elements[i],
-                               binding->cell + i)) {
+                               binding->cell + 2 + kArrayStride * i)) {
                     return false;
                 }
+                // Lanes must be zero at rest: the walk relies on it.
+                emitter.set_immediate(binding->cell + 2 + kArrayStride * i + 1, 0);
+                emitter.set_immediate(binding->cell + 2 + kArrayStride * i + 2, 0);
             }
+            // The guard element (index `length`) must be clean too: an
+            // out-of-range access walks onto it.
+            emitter.set_immediate(
+                binding->cell + 2 + kArrayStride * binding->length + 1, 0);
+            emitter.set_immediate(
+                binding->cell + 2 + kArrayStride * binding->length + 2, 0);
             return true;
         }
         if (statement.type != TypeName::Uint8 &&

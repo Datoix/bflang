@@ -136,3 +136,71 @@ TEST_CASE("read into a slot rejects bad targets", "[codegen][arrays]") {
         "array index out of bounds"));
 }
 
+
+
+TEST_CASE("walk handles the first and last element", "[codegen][arrays]") {
+    // Both ends of the walk: index 0 needs no steps, the last element needs the
+    // full countdown.
+    CHECK(bflang_test::run_main_literal(
+              "fun main() -> uint8\n"
+              "    mut uint8[3] a = [7, 8, 9];\n"
+              "    mut uint8 i = 0;\n"
+              "    a[i]\n"
+              "end\n") == 7);
+    CHECK(bflang_test::run_main_literal(
+              "fun main() -> uint8\n"
+              "    mut uint8[3] a = [7, 8, 9];\n"
+              "    mut uint8 i = 2;\n"
+              "    a[i]\n"
+              "end\n") == 9);
+}
+
+TEST_CASE("walk works on a one-element array", "[codegen][arrays]") {
+    const auto result = bflang_test::run_program(
+        "fun main() -> uint8\n"
+        "    mut uint8[1] a = [5];\n"
+        "    mut uint8 i = 0;\n"
+        "    a[i] = 6;\n"
+        "    print a[i];\n"
+        "    a[i]\n"
+        "end\n");
+    CHECK(result.stdout_text == std::string(1, '\x06'));
+    CHECK(result.cell0 == 6);
+}
+
+TEST_CASE("walk leaves lanes clean for repeated accesses", "[codegen][arrays]") {
+    // Ten accesses in a row on the same element: a stale countdown or carry
+    // would show up as a wrong sum long before the tenth.
+    const auto result = bflang_test::run_program(
+        "fun main() -> uint8\n"
+        "    mut uint8[4] a = [1, 2, 3, 4];\n"
+        "    mut uint8 i = 2;\n"
+        "    mut uint16 sum = 0;\n"
+        "    for mut uint8 k = 0; k < 10; k = k + 1\n"
+        "        sum = sum + a[i];\n"
+        "    end\n"
+        "    print sum;\n"
+        "    0\n"
+        "end\n");
+    // 10 x 3 = 30, printed as two decimal digits by the uint16 printer.
+    CHECK(result.stdout_text == "30");
+}
+
+TEST_CASE("out-of-range access reads 0 and drops the store",
+          "[codegen][arrays]") {
+    const auto result = bflang_test::run_program(
+        "fun main() -> uint8\n"
+        "    mut uint8[3] a = [1, 2, 3];\n"
+        "    mut uint8 i = 9;\n"
+        "    a[i] = 42;\n"
+        "    print a[0];\n"
+        "    print a[2];\n"
+        "    print a[i];\n"
+        "    a[i]\n"
+        "end\n");
+    REQUIRE(result.stdout_text.size() == 3);
+    CHECK(result.stdout_text[0] == '\x01');
+    CHECK(result.stdout_text[1] == '\x03');
+    CHECK(result.stdout_text[2] == '\x00');  // OOB read yields 0
+    CHECK(result.cell0 == 0);
+}

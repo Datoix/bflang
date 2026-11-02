@@ -81,11 +81,10 @@ TEST_CASE("dynamic index code size grows linearly, not quadratically",
 
 TEST_CASE("dynamic index stays within its per-element budget",
           "[codegen][size]") {
-    // Measured on master before the scan rework: ~1030 B/element for a load at
-    // N = 128, and a store costs about twice a load. This ceiling is the
-    // regression guard; the scan rework (array-local workbench cells, running
-    // offset) targets <= 200 B/element, at which point this should drop.
-    constexpr std::size_t kMaxBytesPerLoadElement = 1300;
+    // A dynamic access is a fixed-size walk now, so what still grows with N is
+    // only the array's literal initialiser (~40 B/element). Before the walk it
+    // was ~1030 B/element per access site.
+    constexpr std::size_t kMaxBytesPerLoadElement = 120;
     constexpr std::size_t kFixedOverhead = 4096;
     constexpr std::size_t kLength = 128;
 
