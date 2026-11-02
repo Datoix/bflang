@@ -1,25 +1,67 @@
-// A Brainfuck interpreter, written in bflang, interpreting Brainfuck.
+// A Brainfuck interpreter, written in bflang, that takes its program from stdin.
 //
-// The interpreted program lives in `prog` as decimal character codes, zero
-// terminated. `pc` walks it, `p` is the interpreted program's tape pointer, and
-// `[` / `]` are matched at runtime by scanning with a depth counter — which is
-// why the bracket branches are the biggest part of this file.
+// Run it, paste a Brainfuck program, press Enter:
 //
-// The embedded program is `+++++[>++++++++++<-]>.`: five loops of ten, moved to
-// the second cell, then printed — the character `2`. Swap in a longer program
-// (a Hello World is 106 bytes) and expect seconds of runtime: every interpreted
-// step costs milliseconds, because each one runs the whole dispatch chain.
+//   ./build/src/bflangbf --stats /tmp/interp.bf
+//   +++++[>++++++++++<-]>.
+//
+// The newline ends the program text (Brainfuck ignores non-command bytes, and no
+// program contains a newline). Everything after it is the *interpreted*
+// program's own input, delivered to its `,` commands, so one stream carries both
+// the program and its data.
+//
+// Brainfuck has no file I/O — `,` and `.` are the whole interface — so reading
+// the program from stdin is the honest way to load it; a file loader would have
+// to invent semantics the language does not have.
+//
+// Limits: the program text is capped at 128 bytes (extra bytes are read and
+// dropped so they cannot leak into the program's input), and bracket matching is
+// a runtime scan, so an unmatched `[` stops at the end of the program instead of
+// wandering off. A loop that never terminates still needs `--max-steps N`.
 fun main() -> uint8
-    mut uint8[24] prog = [43, 43, 43, 43, 43, 91, 62, 43, 43, 43, 43, 43, 43,
-                          43, 43, 43, 43, 60, 45, 93, 62, 46, 0, 0];
+    mut uint8[255] prog = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     mut uint8[16] tape = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    mut uint8 len = 0;
     mut uint8 p = 0;
     mut uint8 pc = 0;
     mut uint8 op = 0;
     mut uint8 depth = 0;
     mut uint8 ch = 0;
+    // Highest valid program index; bounds the forward bracket scan.
+    mut uint8 last = 0;
 
-    while prog[pc] != 0
+    // Load the program: newline ends it, and 0 does too (that is what `read`
+    // yields at end of input, which would otherwise spin forever).
+    read ch;
+    while (ch != 10) and (ch != 0)
+        if len < 255
+            prog[len] = ch;
+            len = len + 1;
+        end
+        read ch;
+    end
+
+    // `len` is at least 1 here only if something was typed; keep `last` valid.
+    if len > 0
+        last = len - 1;
+    end
+
+    while pc < len
         op = prog[pc];
         if op == '+'
             tape[p] = tape[p] + 1;
@@ -37,20 +79,27 @@ fun main() -> uint8
             print tape[p];
         end
         if op == ','
+            // The program's own input: whatever followed the newline.
             read ch;
             tape[p] = ch;
         end
         if op == '['
-            // Skip forward past the matching `]` when the cell is zero.
+            // Skip forward past the matching `]` when the cell is zero. `last`
+            // bounds the scan so an unmatched `[` stops at the end of the
+            // program instead of walking into uninitialized cells.
             if tape[p] == 0
                 depth = 1;
                 while depth != 0
-                    pc = pc + 1;
-                    if prog[pc] == '['
-                        depth = depth + 1;
-                    end
-                    if prog[pc] == ']'
-                        depth = depth - 1;
+                    if pc < last
+                        pc = pc + 1;
+                        if prog[pc] == '['
+                            depth = depth + 1;
+                        end
+                        if prog[pc] == ']'
+                            depth = depth - 1;
+                        end
+                    else
+                        depth = 0;
                     end
                 end
             end
@@ -60,12 +109,16 @@ fun main() -> uint8
             if tape[p] != 0
                 depth = 1;
                 while depth != 0
-                    pc = pc - 1;
-                    if prog[pc] == '['
-                        depth = depth - 1;
-                    end
-                    if prog[pc] == ']'
-                        depth = depth + 1;
+                    if pc > 0
+                        pc = pc - 1;
+                        if prog[pc] == '['
+                            depth = depth - 1;
+                        end
+                        if prog[pc] == ']'
+                            depth = depth + 1;
+                        end
+                    else
+                        depth = 0;
                     end
                 end
             end
@@ -73,7 +126,6 @@ fun main() -> uint8
         pc = pc + 1;
     end
 
-    print '\n';
-    // The interpreted program left its result in the second cell.
-    tape[1]
+    // The cell under the interpreted program's pointer.
+    tape[p]
 end

@@ -14,12 +14,22 @@ TEST_CASE("codegen runs examples/minimal.bfl showcase", "[codegen]") {
 }
 
 TEST_CASE("codegen runs examples/demo/bf_interp.bfl", "[codegen]") {
-    // A Brainfuck interpreter written in the language, interpreting an embedded
-    // program (`+++++[>++++++++++<-]>.`). Bracket matching is a runtime scan, so
-    // this exercises nested loops, dynamic indexing and byte output together.
-    const auto result = run_source_file("examples/demo/bf_interp.bfl");
-    CHECK(result.stdout_text == "2\n");
-    CHECK(result.cell0 == 50);  // '2' — the interpreted program's result cell
+    // A Brainfuck interpreter written in the language. It reads its program from
+    // stdin until a newline, so the test feeds it the way a user would paste it.
+    const auto result =
+        run_source_file("examples/demo/bf_interp.bfl", "+++.\n");
+    REQUIRE(result.stdout_text.size() == 1);
+    CHECK(result.stdout_text[0] == '\x03');
+    CHECK(result.cell0 == 3);  // the cell under the interpreted pointer
+}
+
+TEST_CASE("interpreter demo hands stdin after the program to its input",
+          "[codegen]") {
+    // `,.` reads one byte (from the interpreted program's own `,`) and prints it.
+    // Everything after the newline belongs to the program, not to the loader.
+    const auto result =
+        run_source_file("examples/demo/bf_interp.bfl", ",.\nZ");
+    CHECK(result.stdout_text == "Z");
 }
 
 TEST_CASE("codegen runs examples/demo/fibonacci.bfl", "[codegen]") {
