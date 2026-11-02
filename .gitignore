@@ -22,3 +22,6 @@ _deps/
 *.dylib
 *.exe
 a.out
+
+# VSCode Counter
+.vscodecounter/

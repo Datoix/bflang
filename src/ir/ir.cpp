@@ -11,7 +11,8 @@
 namespace bflang {
 
 std::optional<IrModule> lower_to_ir(const Program& program,
-                                    Diagnostics& diagnostics) {
+                                    Diagnostics& diagnostics,
+                                    CompileOptions options) {
     if (program.functions.empty()) {
         diagnostics.emit(DiagnosticSeverity::Error, {},
                          "expected at least one function");
@@ -91,6 +92,7 @@ std::optional<IrModule> lower_to_ir(const Program& program,
     assign_scratch_cells(scratch, scratch_base);
 
     LoweringContext lowering{diagnostics, program, std::move(functions)};
+    lowering.bounds_check = options.bounds_check;
     lowering.locals = planned;
     lowering.recursive_functions = recursive;
     lowering.tape = tape;

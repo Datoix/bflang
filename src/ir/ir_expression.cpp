@@ -503,7 +503,9 @@ bool LoweringContext::eval_index(const Expression& expression,
             return false;
         }
         // Clamp an out-of-range index onto the guard element, so a read there
-        // sees 0 and a store is discarded (the documented OOB contract).
+        // sees 0 and a store is discarded (the documented OOB contract). Skip it
+        // when the source has already proven the index is in range.
+        if (bounds_check) {
         emitter.set_immediate(scratch.work1,
                               static_cast<std::uint8_t>(binding->length));
         emitter.copy_cell(scratch.index_lo, scratch.index_hi);
@@ -522,6 +524,7 @@ bool LoweringContext::eval_index(const Expression& expression,
         emitter.go_to(scratch.work1);
         emitter.clear();
         emitter.loop_close();
+        }
         const std::size_t wall = binding->cell;
         const std::size_t count0 = binding->cell + 3;
         const std::size_t carry0 = binding->cell + 4;
@@ -651,7 +654,9 @@ bool LoweringContext::eval_index(const Expression& expression,
             return false;
         }
         // Clamp an out-of-range index onto the guard element, so a read there
-        // sees 0 and a store is discarded (the documented OOB contract).
+        // sees 0 and a store is discarded (the documented OOB contract). Skip it
+        // when the source has already proven the index is in range.
+        if (bounds_check) {
         emitter.set_immediate(scratch.work1,
                               static_cast<std::uint8_t>(binding->length));
         emitter.copy_cell(scratch.index_lo, scratch.index_hi);
@@ -670,6 +675,7 @@ bool LoweringContext::eval_index(const Expression& expression,
         emitter.go_to(scratch.work1);
         emitter.clear();
         emitter.loop_close();
+        }
         const std::size_t wall = binding->cell;
         const std::size_t count0 = binding->cell + 3;
         const std::size_t carry0 = binding->cell + 4;

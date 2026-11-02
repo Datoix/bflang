@@ -98,6 +98,8 @@ struct LoweringContext {
     Scratch scratch;
     Frames frames;
     std::size_t loop_depth = 0;
+    /// Emit array bounds guards (see `CompileOptions::bounds_check`).
+    bool bounds_check = true;
 
     /// True while lowering a recursive function body into a dispatch block.
     bool inside_stack_function = false;

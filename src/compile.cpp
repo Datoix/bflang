@@ -12,7 +12,8 @@ namespace bflang {
 
 std::optional<std::string> compile_to_brainfuck(std::string_view source,
                                                 std::string_view filename,
-                                                Diagnostics& diagnostics) {
+                                                Diagnostics& diagnostics,
+                                                CompileOptions options) {
     Lexer lexer{source, filename, diagnostics};
     const auto tokens = lexer.tokenize();
     if (diagnostics.has_errors()) {
@@ -25,7 +26,7 @@ std::optional<std::string> compile_to_brainfuck(std::string_view source,
         return std::nullopt;
     }
 
-    const auto ir = lower_to_ir(*program, diagnostics);
+    const auto ir = lower_to_ir(*program, diagnostics, options);
     if (!ir || diagnostics.has_errors()) {
         return std::nullopt;
     }

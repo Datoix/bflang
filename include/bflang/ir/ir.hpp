@@ -14,6 +14,7 @@
 /// See `docs/ir.md`.
 
 #include "bflang/common/diagnostics.hpp"
+#include "bflang/compile.hpp"
 #include "bflang/frontend/ast.hpp"
 
 #include <cstdint>
@@ -85,8 +86,9 @@ struct IrModule {
 };
 
 /// AST → IR. Requires `main() -> uint8` with no parameters.
-[[nodiscard]] std::optional<IrModule> lower_to_ir(const Program& program,
-                                                  Diagnostics& diagnostics);
+[[nodiscard]] std::optional<IrModule> lower_to_ir(
+    const Program& program, Diagnostics& diagnostics,
+    CompileOptions options = {});
 
 /// One instruction per line for debugging (e.g. `CopyCell 2 -> 4`).
 [[nodiscard]] std::string format_ir_module(const IrModule& module);
