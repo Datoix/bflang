@@ -1,6 +1,8 @@
 #include "bflang/frontend/lexer.hpp"
 
 #include <cctype>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -42,6 +44,28 @@ constexpr std::pair<std::string_view, TokenKind> kKeywords[]{
         }
     }
     return TokenKind::Ident;
+}
+
+/// One escape letter after a backslash, shared by char and string literals.
+[[nodiscard]] std::optional<std::uint8_t> decode_escape(char glyph) {
+    switch (glyph) {
+        case 'n':
+            return static_cast<std::uint8_t>('\n');
+        case 't':
+            return static_cast<std::uint8_t>('\t');
+        case 'r':
+            return static_cast<std::uint8_t>('\r');
+        case '\\':
+            return static_cast<std::uint8_t>('\\');
+        case '\'':
+            return static_cast<std::uint8_t>('\'');
+        case '"':
+            return static_cast<std::uint8_t>('"');
+        case '0':
+            return 0;
+        default:
+            return std::nullopt;
+    }
 }
 
 /// One-character tokens with no lookahead (not `=`, `!`, or `-`). Size is
@@ -209,28 +233,11 @@ Token Lexer::lex_char_literal(std::size_t begin) {
             emit_error("unterminated character literal");
             return make(TokenKind::CharLiteral, begin);
         }
-        switch (peek()) {
-            case 'n':
-                value = '\n';
-                break;
-            case 't':
-                value = '\t';
-                break;
-            case 'r':
-                value = '\r';
-                break;
-            case '\\':
-                value = '\\';
-                break;
-            case '\'':
-                value = '\'';
-                break;
-            case '0':
-                value = 0;
-                break;
-            default:
-                emit_error("unknown character escape");
-                break;
+        const auto decoded = decode_escape(peek());
+        if (!decoded) {
+            emit_error("unknown character escape");
+        } else {
+            value = *decoded;
         }
         advance();
     } else {
@@ -246,6 +253,42 @@ Token Lexer::lex_char_literal(std::size_t begin) {
     advance();  // closing '
     Token token = make(TokenKind::CharLiteral, begin);
     token.char_value = value;
+    return token;
+}
+
+Token Lexer::lex_string_literal(std::size_t begin) {
+    advance();  // opening "
+    std::string decoded;
+    for (;;) {
+        if (at_line_end()) {
+            emit_error("unterminated string literal");
+            break;
+        }
+        const char glyph = peek();
+        if (glyph == '"') {
+            advance();  // closing "
+            break;
+        }
+        if (glyph == '\\') {
+            advance();
+            if (at_line_end()) {
+                emit_error("unterminated string literal");
+                break;
+            }
+            const auto escape = decode_escape(peek());
+            if (!escape) {
+                emit_error("unknown character escape");
+            } else {
+                decoded.push_back(static_cast<char>(*escape));
+            }
+            advance();
+            continue;
+        }
+        decoded.push_back(glyph);
+        advance();
+    }
+    Token token = make(TokenKind::StringLiteral, begin);
+    token.string_value = std::move(decoded);
     return token;
 }
 
@@ -270,6 +313,10 @@ std::vector<Token> Lexer::tokenize() {
         }
         if (ch == '\'') {
             tokens.push_back(lex_char_literal(begin));
+            continue;
+        }
+        if (ch == '"') {
+            tokens.push_back(lex_string_literal(begin));
             continue;
         }
 

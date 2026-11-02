@@ -67,6 +67,8 @@ private:
     [[nodiscard]] std::optional<Expression> parse_integer_literal();
     /// `'a'` / `'\n'` — a single `uint8` byte value.
     [[nodiscard]] std::optional<Expression> parse_char_literal();
+    /// `"text"` — decoded by the lexer, valid only as a `print` operand.
+    [[nodiscard]] std::optional<Expression> parse_string_literal();
     /// `true` / `false`.
     [[nodiscard]] std::optional<Expression> parse_bool_literal();
     /// `name`, `name[index]`, or `name(args…)`.

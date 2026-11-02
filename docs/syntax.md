@@ -25,7 +25,7 @@ CallStmt    := Ident "(" [ Expression { "," Expression } ] ")" ";"
 If          := "if" Condition Statement* [ "else" Statement* ] "end"
 While       := "while" Condition Statement* "end"
 For         := "for" Declaration Condition ";" AssignmentNoSemi Statement* "end"
-Print       := "print" Expression ";"
+Print       := "print" ( Expression | StringLiteral ) ";"
 Read        := "read" Ident ";"
 Break       := "break" ";"
 Continue    := "continue" ";"
@@ -41,6 +41,7 @@ ArrayLiteral := "[" Expression { "," Expression } "]"
 BoolLiteral := "true" | "false"
 CharLiteral := "'" CharBody "'"
 CharBody    := plain char | "\" ( "n" | "t" | "r" | "\" | "'" | "0" )
+StringLiteral := '"' { plain char | "\\" ( "n" | "t" | "r" | "\\" | "'" | '"' | "0" ) } '"'
 ```
 
 - Entry for codegen must be `main() -> uint8` with no parameters.
@@ -51,14 +52,14 @@ CharBody    := plain char | "\" ( "n" | "t" | "r" | "\" | "'" | "0" )
 - Arrays: `uint8[N]` only (`N` ≥ 1). Init with `[…]` of length `N`. Index with `a[i]`; assign `a[i] = …` requires `mut`.
 - Index expressions are `uint8` or `uint16`. Constant index ≥ `N` is a compile error. A byte index over an array of ≤ 256 cells scans cheaply; wider arrays and `uint16` indices use a 16-bit countdown, costing O(`N`) instructions per access. Nested indexing (`a[b[i]]`) is not supported. Runtime OOB is undefined: a read yields 0, a store is dropped.
 - Char literals are uint8 byte values (no separate `char` type yet).
-- Escapes: `\n` `\t` `\r` `\\` `\'` `\0`.
+- Escapes (chars and strings): `\n` `\t` `\r` `\\` `\'` `\"` `\0`.
 - Arithmetic: `+`, `-`, `*`, `/`, `%`, unary `-` (uint8 wrap). At most one binary operator per expression; nest with `(…)`.
 - Bitwise: `&`, `|`, `^`, unary `~` on uint8 (wrapping byte ops). `~` is ones' complement. Same single-operator / parentheses rule as arithmetic for binaries.
 - Shifts: `<<`, `>>` on uint8 (logical). Count ≥ 8 yields 0. Same single-operator / parentheses rule.
 - Literal divisor `0` in `/` or `%` is a compile error. Runtime divisor `0` is undefined.
 - `and` / `or` are short-circuit, conditions only. At most one `and`/`or` per condition; nest with `(…)`.
 - `not` inverts a bool condition atom (true↔false / 0↔1). Conditions only; binds tighter than `and`/`or` (`not a and b` → `(not a) and b`). Nest with `(…)`.
-- `print` emits one stdout byte from the expression value (BF `.`).
+- `print` emits one stdout byte from an expression, or a whole string literal (each byte written inline — no string type, no loop). Strings are only valid as a `print` operand.
 - `read` stores one stdin byte into an existing `mut uint8` (BF `,`; EOF → 0).
 - Multiple functions allowed. Array params are shared (`mut uint8[N]` to write elements). Acyclic calls are inlined; recursive functions use the call stack (array params not allowed on recursive functions). Scalar args are copied into the callee frame. Bind a recursive call to a local before using it in a larger expression.
 - Void helpers omit a trailing result expression; void calls are statements only (`foo();`).
@@ -80,4 +81,4 @@ Compiler IR (AST → tape ops): see [`ir.md`](ir.md).
 
 ### Not yet
 
-`uint16` arrays / mul-div-bitwise, structs, modules, string literals, `char` type keyword, printing a `uint16`, nested array indices.
+`uint16` arrays / mul-div-bitwise, structs, modules, `char` type keyword, printing a `uint16`, nested array indices.
