@@ -44,20 +44,23 @@ void LoweringContext::zero_uint16_into(std::size_t value_cell,
                                        std::size_t dest_cell) {
     // lo == 0 and hi == 0. Summing the bytes would be wrong (128 + 128 wraps to
     // 0), so the two zero-tests are combined by gating.
-    emitter.copy_cell(value_cell, scratch.work0);
-    is_zero_into(scratch.work0, scratch.u16_flag_a);
-    emitter.copy_cell(value_cell + 1, scratch.work0);
-    is_zero_into(scratch.work0, scratch.u16_flag_b);
+    //
+    // Only `work1` is used as scratch: `dest_cell` may be `work0` (a `print`
+    // destination), so touching `work0` here would destroy the result.
+    emitter.copy_cell(value_cell, scratch.work1);
+    is_zero_into(scratch.work1, scratch.u16_flag_a);
+    emitter.copy_cell(value_cell + 1, scratch.work1);
+    is_zero_into(scratch.work1, scratch.u16_flag_b);
 
     // Invert the high-byte test: nonzero hi must clear the result.
     invert_bool(scratch.u16_flag_b);
 
     emitter.copy_cell(scratch.u16_flag_a, dest_cell);
-    emitter.copy_cell(scratch.u16_flag_b, scratch.work0);
-    emitter.go_to(scratch.work0);
+    emitter.copy_cell(scratch.u16_flag_b, scratch.work1);
+    emitter.go_to(scratch.work1);
     emitter.loop_open();
     emitter.set_immediate(dest_cell, 0);
-    emitter.go_to(scratch.work0);
+    emitter.go_to(scratch.work1);
     emitter.clear();
     emitter.loop_close();
 }
@@ -105,7 +108,7 @@ void LoweringContext::uint16_subtract_into(std::size_t dest_cell,
     less_than_into(scratch.work0, scratch.work1, scratch.u16_flag_b);
 }
 
-bool LoweringContext::holds_uint16(const Expression& expression) {
+bool LoweringContext::holds_uint16(const Expression& expression) const {
     switch (expression.kind) {
         case ExpressionKind::Variable: {
             const auto it = locals.find(expression.name);
@@ -291,6 +294,19 @@ bool LoweringContext::eval_uint16_compare(const Expression& expression,
             emit_error("unsupported uint16 comparison");
             return false;
     }
+}
+
+void LoweringContext::decrement_uint16(std::size_t dest_cell) {
+    // lo -= 1; borrow into hi when lo wrapped (old < new). Uses `work1` and a
+    // flag cell, never `work0`: callers may hold their result there.
+    emitter.copy_cell(dest_cell, scratch.u16_flag_c);
+    emitter.go_to(dest_cell);
+    emitter.sub_immediate(1);
+    emitter.copy_cell(dest_cell, scratch.work1);
+    less_than_into(scratch.u16_flag_c, scratch.work1, scratch.u16_flag_a);
+
+    emitter.copy_cell(scratch.u16_flag_a, scratch.work1);
+    emitter.subtract_into(scratch.work1, dest_cell + 1);
 }
 
 }  // namespace bflang

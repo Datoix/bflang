@@ -30,6 +30,9 @@ void assign_scratch_cells(Scratch& scratch, std::size_t base) {
     scratch.u16_flag_a = next++;
     scratch.u16_flag_b = next++;
     scratch.u16_flag_c = next++;
+    scratch.index_value = next++;
+    scratch.index_lo = next++;
+    scratch.index_hi = next++;
     scratch.arg_park_base = next++;
 }
 

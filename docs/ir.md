@@ -71,10 +71,26 @@ through `Emitter`.
 | `u16_left_lo` / `u16_left_hi` | left operand of a `uint16` operation |
 | `u16_right_lo` / `u16_right_hi` | right operand, and the widening temp |
 | `u16_flag_a` / `_b` / `_c` | carry, borrow, and comparison flags |
+| `index_value` | byte parked across a `name[i] = value` scan |
+| `index_lo` / `index_hi` | 16-bit index countdown for the wide array scan |
 | `arg_park_base` | base for scalar argument parking (`Frames::arg_park_cursor` offsets from it) |
 
 Cell 0 is reserved so CopyCell/AddCell (which use `copy_temp`) never alias the
 result when the scratch pool would otherwise start at 0.
+
+## Array indexing
+
+Two scans, chosen per access:
+
+- **byte index over ≤ 256 cells** — the offset counts up through `work1`/`work2`
+  and `dest` is written when the offset matches. Cheap, and what every existing
+  program uses.
+- **wider array or `uint16` index** — the index is copied into `index_lo`/
+  `index_hi` and counted *down* across the array; the countdown hits zero at the
+  requested offset. Correct for any `N`, but costs O(`N`) instructions per
+  access, so a 300-cell buffer is ~1.9 MB of Brainfuck per store+load pair.
+
+Nested indices are rejected: both scans own the index scratch cells.
 
 ## Calls
 

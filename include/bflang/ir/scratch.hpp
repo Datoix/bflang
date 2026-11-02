@@ -42,6 +42,11 @@ struct Scratch {
     std::size_t u16_flag_a = 0;    ///< Compare/borrow flag.
     std::size_t u16_flag_b = 0;    ///< Second compare flag.
     std::size_t u16_flag_c = 0;    ///< Third compare flag.
+    // Array indexing. Separate from the u16 operand cells so an index
+    // expression may itself use the uint16 helpers without clobbering these.
+    std::size_t index_value = 0;   ///< Byte being stored by `name[i] = value`.
+    std::size_t index_lo = 0;      ///< Remaining index countdown, lo.
+    std::size_t index_hi = 0;      ///< Remaining index countdown, hi.
     /// Absolute parking for scalar args while saving the active frame.
     std::size_t arg_park_base = 0;
 };
