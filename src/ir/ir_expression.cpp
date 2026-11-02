@@ -523,9 +523,9 @@ bool LoweringContext::eval_bit_not(const Expression& expression,
             emit_error("variable index requires array length <= 256");
             return false;
         }
-        // Hold the value in scratch.condition_cell (idle between statements). Do not park it in
-        // scratch.copy_temp — CopyCell uses scratch.copy_temp as its temporary and would corrupt it.
-        emitter.copy_cell(scratch.work0, scratch.condition_cell);
+        // Park the value in its own cell: `copy_temp` belongs to CopyCell and
+        // `condition_cell` may be live in a loop body.
+        emitter.copy_cell(scratch.work0, scratch.index_value);
         if (!eval_into(index, scratch.zero_probe)) {
             return false;
         }
@@ -536,7 +536,7 @@ bool LoweringContext::eval_bit_not(const Expression& expression,
             is_zero_into(scratch.work1, scratch.index_flag);
             emitter.go_to(scratch.index_flag);
             emitter.loop_open();
-            emitter.copy_cell(scratch.condition_cell, binding->cell + offset);
+            emitter.copy_cell(scratch.index_value, binding->cell + offset);
             emitter.go_to(scratch.index_flag);
             emitter.clear();
             emitter.loop_close();
