@@ -77,6 +77,10 @@ cmake --build build
 ./build/src/bflangbf /tmp/minimal.bf
 ```
 
+`bflangc --no-bounds-check` omits the out-of-range guard on every array access.
+Use it only when the source has already bounded every index: without the guard a
+bad index walks past the array and corrupts neighbouring cells.
+
 `bflangbf` options: `--max-steps N` stops a runaway program after `N`
 bytecode instructions (a run of `++++` counts once), and `--stats` reports the
 step count on stderr so stdout stays the program's own output. Both exist
