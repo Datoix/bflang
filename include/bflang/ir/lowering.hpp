@@ -36,6 +36,17 @@ struct LocalBinding {
     return type == TypeName::Uint16 ? 2 : 1;
 }
 
+/// Cells per array element: data, countdown/breadcrumb, carry.
+///
+/// The walk in `docs/o1-indexing.md` needs the countdown to sit next to the
+/// data it selects, so an array is interleaved rather than packed.
+inline constexpr std::size_t kArrayStride = 3;
+
+/// Tape cells an array of `length` elements occupies.
+[[nodiscard]] constexpr std::size_t array_cells(std::size_t length) {
+    return 2 + kArrayStride * length;  // wall + pad + 3 per element
+}
+
 
 [[nodiscard]] bool is_numeric_literal(ExpressionKind kind);
 

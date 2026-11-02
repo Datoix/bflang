@@ -116,6 +116,34 @@ std::string generate_brainfuck(const IrModule& module) {
                 emitter.go_to(instruction.destination_cell);
                 emitter.out += ',';
                 break;
+            // Relative ops: emit the character, never a pointer delta. The
+            // walk owns the pointer position until `WalkEnd` re-establishes it.
+            case IrInstructionKind::WalkBegin:
+                break;
+            case IrInstructionKind::WalkEnd:
+                emitter.pointer = instruction.source_cell;
+                break;
+            case IrInstructionKind::RelMoveRight:
+                emitter.out.append(instruction.source_cell, '>');
+                break;
+            case IrInstructionKind::RelMoveLeft:
+                emitter.out.append(instruction.source_cell, '<');
+                break;
+            case IrInstructionKind::RelAdd:
+                emitter.out.append(instruction.immediate, '+');
+                break;
+            case IrInstructionKind::RelSub:
+                emitter.out.append(instruction.immediate, '-');
+                break;
+            case IrInstructionKind::RelClear:
+                emitter.out += "[-]";
+                break;
+            case IrInstructionKind::RelLoopOpen:
+                emitter.out += '[';
+                break;
+            case IrInstructionKind::RelLoopClose:
+                emitter.out += ']';
+                break;
         }
     }
     emitter.go_to(0);

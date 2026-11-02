@@ -40,6 +40,19 @@ struct Emitter {
     /// One `CopyCell` per cell in `[from_base, from_base + count)`.
     void copy_cells(std::size_t from_base, std::size_t to_base,
                     std::size_t count);
+
+    // ----- pointer-relative ops (array walks, `docs/o1-indexing.md`) -----
+    // Between `walk_begin` and `walk_end` the pointer position is
+    // data-dependent, so only these may be used.
+    void walk_begin(std::size_t cell);
+    void walk_end(std::size_t cell);
+    void rel_move_right(std::size_t cells);
+    void rel_move_left(std::size_t cells);
+    void rel_add(std::uint8_t value);
+    void rel_sub(std::uint8_t value);
+    void rel_clear();
+    void rel_loop_open();
+    void rel_loop_close();
 };
 
 }  // namespace bflang

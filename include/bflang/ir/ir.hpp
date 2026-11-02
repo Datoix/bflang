@@ -42,6 +42,18 @@ enum class IrInstructionKind {
     LoopClose,      ///< `]`
     OutputCell,     ///< `.` on `source_cell`.
     InputCell,      ///< `,` into `destination_cell` (EOF → 0).
+    // Relative ops: the pointer is at a *data-dependent* cell, so only deltas
+    // known at compile time are legal. Used to walk an array to a runtime index
+    // (`docs/o1-indexing.md`) instead of unrolling one block per element.
+    WalkBegin,      ///< Marker: walk starts with the pointer at `source_cell`.
+    WalkEnd,        ///< Marker: the walk lands back on `source_cell` (known).
+    RelMoveRight,   ///< `>` × `source_cell`.
+    RelMoveLeft,    ///< `<` × `source_cell`.
+    RelAdd,         ///< `+` × `immediate`.
+    RelSub,         ///< `-` × `immediate`.
+    RelClear,       ///< `[-]` on the current cell.
+    RelLoopOpen,    ///< `[` on the current cell.
+    RelLoopClose,   ///< `]` on the current cell.
 };
 
 struct IrInstruction {

@@ -489,36 +489,78 @@ bool LoweringContext::eval_index(const Expression& expression,
             emit_error("array index out of bounds");
             return false;
         }
-        emitter.copy_cell(binding->cell + index.value, dest_cell);
+        emitter.copy_cell(binding->cell + 2 + kArrayStride * index.value, dest_cell);
         return true;
     }
     if (!index_needs_wide_scan(index, binding->length)) {
-        // Cheap path: byte index over a byte-sized array. The index lives in
-        // `zero_probe` so `dest_cell` can still be cleared (it may be `work0`).
-        //
-        // The index counts *down* as the scan walks past each cell, so the scan
-        // never materialises an offset: setting `work2 = offset` here would emit
-        // `offset` literal `+` ops per cell, which costs O(N^2) code. Every
-        // block tests the same cell, and `is_zero_into` destroys its input, so
-        // the test works on a copy.
+        // Walk to element `i` instead of unrolling a block per cell
+        // (`docs/o1-indexing.md`). Layout: wall, pad, then 3 cells per element
+        // (data, countdown/breadcrumb, carry). Offsets below match the verified
+        // fragments: the count shrinks by one per element and dies on element i,
+        // leaving 1s behind; the return walk consumes those and stops on the
+        // wall, which is a known cell again.
         if (!eval_into(index, scratch.zero_probe)) {
             return false;
         }
+        const std::size_t wall = binding->cell;
+        const std::size_t count0 = binding->cell + 3;
+        const std::size_t carry0 = binding->cell + 4;
         emitter.set_immediate(dest_cell, 0);
-        for (std::size_t offset = 0; offset < binding->length; ++offset) {
-            emitter.copy_cell(scratch.zero_probe, scratch.work1);
-            is_zero_into_direct(scratch.work1, scratch.index_flag);
-            emitter.go_to(scratch.index_flag);
-            emitter.loop_open();
-            emitter.copy_cell(binding->cell + offset, dest_cell);
-            emitter.go_to(scratch.index_flag);
-            emitter.clear();
-            emitter.loop_close();
-            if (offset + 1 < binding->length) {
-                emitter.go_to(scratch.zero_probe);
-                emitter.sub_immediate(1);
-            }
-        }
+        emitter.copy_cell(scratch.zero_probe, count0);  // seed C_0 = index
+        emitter.go_to(count0);
+        emitter.walk_begin(count0);
+
+        // out: [-[- >>>+ <<<] + >>>]
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_move_right(3);
+        emitter.rel_add(1);
+        emitter.rel_move_left(3);
+        emitter.rel_loop_close();
+        emitter.rel_add(1);
+        emitter.rel_move_right(3);
+        emitter.rel_loop_close();
+
+        // D_i -> X_i without destroying D_i (C_i is free): <[- >+ >+ < <] >[- <+ >] >
+        emitter.rel_move_left(1);
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_move_right(1);
+        emitter.rel_add(1);
+        emitter.rel_move_right(1);
+        emitter.rel_add(1);
+        emitter.rel_move_left(2);
+        emitter.rel_loop_close();
+        emitter.rel_move_right(1);
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_move_left(1);
+        emitter.rel_add(1);
+        emitter.rel_move_right(1);
+        emitter.rel_loop_close();
+        emitter.rel_move_right(1);
+
+        // home: <<<< [- >>>> [- <<<+ >>>] <<<<<<<]
+        emitter.rel_move_left(4);
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_move_right(4);
+        emitter.rel_loop_open();
+        emitter.rel_sub(1);
+        emitter.rel_move_left(3);
+        emitter.rel_add(1);
+        emitter.rel_move_right(3);
+        emitter.rel_loop_close();
+        emitter.rel_move_left(7);
+        emitter.rel_loop_close();
+
+        emitter.walk_end(wall);
+        emitter.copy_cell(carry0, dest_cell);
+        // The carry lane must be zero at rest, or the next walk's home pass
+        // would add its value into this leftover.
+        emitter.set_immediate(carry0, 0);
         return true;
     }
     if (!load_index_countdown(index)) {
@@ -533,7 +575,7 @@ bool LoweringContext::eval_index(const Expression& expression,
         zero_uint16_into(scratch.index_lo, scratch.index_flag);
         emitter.go_to(scratch.index_flag);
         emitter.loop_open();
-        emitter.copy_cell(binding->cell + offset, dest_cell);
+        emitter.copy_cell(binding->cell + 2 + kArrayStride * offset, dest_cell);
         emitter.go_to(scratch.index_flag);
         emitter.clear();
         emitter.loop_close();
@@ -578,7 +620,7 @@ bool LoweringContext::eval_index(const Expression& expression,
             emit_error("array index out of bounds");
             return false;
         }
-        emitter.copy_cell(value_cell, binding->cell + index.value);
+        emitter.copy_cell(value_cell, binding->cell + 2 + kArrayStride * index.value);
         return true;
     }
     emitter.copy_cell(value_cell, scratch.index_value);
@@ -592,7 +634,7 @@ bool LoweringContext::eval_index(const Expression& expression,
             is_zero_into_direct(scratch.work1, scratch.index_flag);
             emitter.go_to(scratch.index_flag);
             emitter.loop_open();
-            emitter.copy_cell(scratch.index_value, binding->cell + offset);
+            emitter.copy_cell(scratch.index_value, binding->cell + 2 + kArrayStride * offset);
             emitter.go_to(scratch.index_flag);
             emitter.clear();
             emitter.loop_close();
@@ -610,7 +652,7 @@ bool LoweringContext::eval_index(const Expression& expression,
         zero_uint16_into(scratch.index_lo, scratch.index_flag);
         emitter.go_to(scratch.index_flag);
         emitter.loop_open();
-        emitter.copy_cell(scratch.index_value, binding->cell + offset);
+        emitter.copy_cell(scratch.index_value, binding->cell + 2 + kArrayStride * offset);
         emitter.go_to(scratch.index_flag);
         emitter.clear();
         emitter.loop_close();

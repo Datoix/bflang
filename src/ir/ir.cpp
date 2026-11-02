@@ -165,6 +165,35 @@ std::string format_ir_module(const IrModule& module) {
             case IrInstructionKind::InputCell:
                 out << "InputCell -> " << instruction.destination_cell << '\n';
                 break;
+            case IrInstructionKind::WalkBegin:
+                out << "WalkBegin " << instruction.source_cell << '\n';
+                break;
+            case IrInstructionKind::WalkEnd:
+                out << "WalkEnd " << instruction.source_cell << '\n';
+                break;
+            case IrInstructionKind::RelMoveRight:
+                out << "RelMoveRight " << instruction.source_cell << '\n';
+                break;
+            case IrInstructionKind::RelMoveLeft:
+                out << "RelMoveLeft " << instruction.source_cell << '\n';
+                break;
+            case IrInstructionKind::RelAdd:
+                out << "RelAdd " << static_cast<int>(instruction.immediate)
+                    << '\n';
+                break;
+            case IrInstructionKind::RelSub:
+                out << "RelSub " << static_cast<int>(instruction.immediate)
+                    << '\n';
+                break;
+            case IrInstructionKind::RelClear:
+                out << "RelClear\n";
+                break;
+            case IrInstructionKind::RelLoopOpen:
+                out << "RelLoopOpen\n";
+                break;
+            case IrInstructionKind::RelLoopClose:
+                out << "RelLoopClose\n";
+                break;
         }
     }
     return out.str();

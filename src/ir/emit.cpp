@@ -74,4 +74,48 @@ void Emitter::copy_cells(std::size_t from_base, std::size_t to_base,
     }
 }
 
+void Emitter::walk_begin(std::size_t cell) {
+    emit(IrInstruction{IrInstructionKind::WalkBegin, cell, 0, 0});
+}
+
+void Emitter::walk_end(std::size_t cell) {
+    emit(IrInstruction{IrInstructionKind::WalkEnd, cell, 0, 0});
+}
+
+void Emitter::rel_move_right(std::size_t cells) {
+    if (cells != 0) {
+        emit(IrInstruction{IrInstructionKind::RelMoveRight, cells, 0, 0});
+    }
+}
+
+void Emitter::rel_move_left(std::size_t cells) {
+    if (cells != 0) {
+        emit(IrInstruction{IrInstructionKind::RelMoveLeft, cells, 0, 0});
+    }
+}
+
+void Emitter::rel_add(std::uint8_t value) {
+    if (value != 0) {
+        emit(IrInstruction{IrInstructionKind::RelAdd, 0, 0, value});
+    }
+}
+
+void Emitter::rel_sub(std::uint8_t value) {
+    if (value != 0) {
+        emit(IrInstruction{IrInstructionKind::RelSub, 0, 0, value});
+    }
+}
+
+void Emitter::rel_clear() {
+    emit(IrInstruction{IrInstructionKind::RelClear, 0, 0, 0});
+}
+
+void Emitter::rel_loop_open() {
+    emit(IrInstruction{IrInstructionKind::RelLoopOpen, 0, 0, 0});
+}
+
+void Emitter::rel_loop_close() {
+    emit(IrInstruction{IrInstructionKind::RelLoopClose, 0, 0, 0});
+}
+
 }  // namespace bflang
