@@ -88,6 +88,61 @@ TEST_CASE("input echoes and EOF sets cell to zero", "[bf]") {
     CHECK(out[1] == '\0');
 }
 
+TEST_CASE("run report counts steps and names the stop reason", "[bf]") {
+    bflang::Interpreter interpreter;
+    std::istringstream in{std::string{}};
+    std::ostringstream out;
+    const bflang::RunReport report =
+        interpreter.run("+++.", in, out, bflang::RunOptions{});
+    CHECK(report.stop == bflang::RunStop::Completed);
+    CHECK(report.ok());
+    // `+++` collapses to one AdjustCell, `.` is one WriteOutput, and the final
+    // Halt is not counted.
+    CHECK(report.steps == 2);
+    CHECK(out.str() == std::string(1, '\x03'));
+}
+
+TEST_CASE("step limit stops a runaway program", "[bf]") {
+    bflang::Interpreter interpreter;
+    std::istringstream in{std::string{}};
+    std::ostringstream out;
+    bflang::RunOptions options;
+    options.max_steps = 50;
+    const bflang::RunReport report = interpreter.run("+[]", in, out, options);
+    CHECK(report.stop == bflang::RunStop::StepLimit);
+    CHECK_FALSE(report.ok());
+    CHECK(report.steps == 50);
+}
+
+TEST_CASE("a zero step limit means unlimited", "[bf]") {
+    bflang::Interpreter interpreter;
+    std::istringstream in{std::string{}};
+    std::ostringstream out;
+    bflang::RunOptions options;
+    options.max_steps = 0;
+    const bflang::RunReport report =
+        interpreter.run("+++[->+<]>+.", in, out, options);
+    CHECK(report.ok());
+    CHECK(report.steps > 0);
+}
+
+TEST_CASE("run report separates bad brackets from pointer underflow", "[bf]") {
+    std::istringstream in{std::string{}};
+    std::ostringstream out;
+
+    bflang::Interpreter unbalanced;
+    const bflang::RunReport bad =
+        unbalanced.run("[", in, out, bflang::RunOptions{});
+    CHECK(bad.stop == bflang::RunStop::BadProgram);
+    CHECK(bad.steps == 0);
+
+    bflang::Interpreter underflow;
+    const bflang::RunReport under =
+        underflow.run("<", in, out, bflang::RunOptions{});
+    CHECK(under.stop == bflang::RunStop::PointerUnderflow);
+    CHECK_FALSE(under.ok());
+}
+
 TEST_CASE("classic hello world", "[bf]") {
     // Well-known short Hello World (Wikipedia / common BF demos).
     constexpr std::string_view hello =
