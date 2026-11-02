@@ -287,6 +287,22 @@ bool LoweringContext::lower_if_with_loops(const Statement& statement) {
         if (!binding) {
             return false;
         }
+        if (statement.is_indexed) {
+            if (!binding->is_array) {
+                emit_error("index requires an array");
+                return false;
+            }
+            if (!binding->is_mutable) {
+                emit_error("cannot read into immutable variable");
+                return false;
+            }
+            // Straight into the value temp, then the normal store path: `read`
+            // is the only producer that needs no expression evaluation.
+            emitter.emit(IrInstruction{IrInstructionKind::InputCell, 0,
+                                       scratch.work0, 0});
+            return store_index_from_cell(statement.name, statement.index,
+                                         scratch.work0);
+        }
         if (binding->is_array) {
             emit_error("read requires a mut uint8 variable");
             return false;

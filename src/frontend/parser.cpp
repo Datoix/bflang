@@ -762,13 +762,27 @@ std::optional<Statement> Parser::parse_read() {
         return std::nullopt;
     }
     std::string name{advance().text};
+    // `read a[i];` fills one element; `read a;` fills a scalar.
+    std::optional<Expression> index;
+    if (match(TokenKind::LBracket)) {
+        auto parsed = parse_expression();
+        if (!parsed) {
+            return std::nullopt;
+        }
+        if (!expect(TokenKind::RBracket, "expected ']' after index")) {
+            return std::nullopt;
+        }
+        index = std::move(*parsed);
+    }
     if (!expect(TokenKind::Semi, "expected ';' after read")) {
         return std::nullopt;
     }
-    return Statement{
-        .kind = StatementKind::Read,
-        .name = std::move(name),
-    };
+    Statement statement{.kind = StatementKind::Read, .name = std::move(name)};
+    if (index) {
+        statement.is_indexed = true;
+        statement.index = std::move(*index);
+    }
+    return statement;
 }
 
 std::optional<Statement> Parser::parse_break() {
