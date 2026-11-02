@@ -10,7 +10,7 @@ using namespace bflang_test;
 TEST_CASE("codegen runs examples/minimal.bfl showcase", "[codegen]") {
     const auto result = run_source_file("examples/minimal.bfl", "");
     CHECK(result.cell0 == 4);
-    CHECK(result.stdout_text == "4\n");
+    CHECK(result.stdout_text == "4 done\n");
 }
 
 TEST_CASE("codegen runs examples/demo/fibonacci.bfl", "[codegen]") {
