@@ -49,7 +49,7 @@ CharBody    := plain char | "\" ( "n" | "t" | "r" | "\" | "'" | "0" )
 - No silent narrowing: assigning a `uint16` to a `uint8` is a compile error, and an integer literal above 255 is a compile error in a `uint8` context.
 - Integer literals parse as `0..65535` and are untyped until used: they take the destination's type, so `mut uint16 w = 300; w = w + 200;` keeps 500.
 - Arrays: `uint8[N]` only (`N` ≥ 1). Init with `[…]` of length `N`. Index with `a[i]`; assign `a[i] = …` requires `mut`.
-- Index expressions are uint8. Constant index ≥ `N` is a compile error. Variable index requires `N` ≤ 256. Runtime OOB is undefined (BF wrap).
+- Index expressions are `uint8` or `uint16`. Constant index ≥ `N` is a compile error. A byte index over an array of ≤ 256 cells scans cheaply; wider arrays and `uint16` indices use a 16-bit countdown, costing O(`N`) instructions per access. Nested indexing (`a[b[i]]`) is not supported. Runtime OOB is undefined: a read yields 0, a store is dropped.
 - Char literals are uint8 byte values (no separate `char` type yet).
 - Escapes: `\n` `\t` `\r` `\\` `\'` `\0`.
 - Arithmetic: `+`, `-`, `*`, `/`, `%`, unary `-` (uint8 wrap). At most one binary operator per expression; nest with `(…)`.
@@ -80,4 +80,4 @@ Compiler IR (AST → tape ops): see [`ir.md`](ir.md).
 
 ### Not yet
 
-index width for `N` > 256 ergonomics, `uint16` arrays / mul-div-bitwise, structs, modules, string literals, `char` type keyword, printing a `uint16`.
+`uint16` arrays / mul-div-bitwise, structs, modules, string literals, `char` type keyword, printing a `uint16`, nested array indices.
