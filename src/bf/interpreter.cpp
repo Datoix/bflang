@@ -168,6 +168,68 @@ struct BytecodeBuilder {
     return std::move(builder.instructions);
 }
 
+/// Run compiled bytecode, counting instructions so a runaway program can be
+/// stopped. `Halt` is not counted: it is the absence of work, not a step.
+[[nodiscard]] RunReport execute(const std::vector<Instruction>& bytecode,
+                                Tape& tape, std::istream& in, std::ostream& out,
+                                RunOptions options) {
+    // Portable dispatch. On GCC/Clang, “computed goto” (label addresses) can
+    // beat a switch by avoiding a shared jump-table bottleneck; token-threading
+    // via function pointers is usually similar or slower. RLE already removes
+    // most of the work, so switch is the right default.
+    std::size_t ip = 0;
+    std::size_t steps = 0;
+    for (;;) {
+        const Instruction& instruction = bytecode[ip];
+        if (instruction.opcode == Opcode::Halt) {
+            return RunReport{RunStop::Completed, steps};
+        }
+        if (options.max_steps != 0 && steps >= options.max_steps) {
+            return RunReport{RunStop::StepLimit, steps};
+        }
+        ++steps;
+        switch (instruction.opcode) {
+            case Opcode::AdjustCell:
+                tape.cell() = static_cast<std::uint8_t>(
+                    static_cast<std::uint8_t>(tape.cell()) +
+                    instruction.operand);
+                ++ip;
+                break;
+            case Opcode::AdjustPointer:
+                if (!tape.move_by(instruction.operand)) {
+                    return RunReport{RunStop::PointerUnderflow, steps};
+                }
+                ++ip;
+                break;
+            case Opcode::WriteOutput:
+                out.put(static_cast<char>(tape.cell()));
+                ++ip;
+                break;
+            case Opcode::ReadInput: {
+                const int byte = in.get();
+                tape.cell() = (byte == std::char_traits<char>::eof())
+                                   ? std::uint8_t{0}
+                                   : static_cast<std::uint8_t>(byte);
+                ++ip;
+                break;
+            }
+            case Opcode::JumpIfZero:
+                ip = (tape.cell() == 0)
+                         ? static_cast<std::size_t>(instruction.operand) + 1
+                         : ip + 1;
+                break;
+            case Opcode::JumpIfNonZero:
+                ip = (tape.cell() != 0)
+                         ? static_cast<std::size_t>(instruction.operand) + 1
+                         : ip + 1;
+                break;
+            case Opcode::Halt:
+                // Handled above, before the step counter.
+                return RunReport{RunStop::Completed, steps};
+        }
+    }
+}
+
 }  // namespace
 
 Interpreter::Interpreter(Tape tape) : tape_(std::move(tape)) {}
@@ -178,57 +240,16 @@ const Tape& Interpreter::tape() const noexcept {
 
 bool Interpreter::run(std::string_view program, std::istream& in,
                       std::ostream& out) {
+    return run(program, in, out, RunOptions{}).ok();
+}
+
+RunReport Interpreter::run(std::string_view program, std::istream& in,
+                           std::ostream& out, RunOptions options) {
     const std::vector<Instruction> bytecode = compile(program);
     if (bytecode.empty()) {
-        return false;
+        return RunReport{RunStop::BadProgram, 0};
     }
-
-    // Portable dispatch. On GCC/Clang, “computed goto” (label addresses) can
-    // beat a switch by avoiding a shared jump-table bottleneck; token-threading
-    // via function pointers is usually similar or slower. RLE already removes
-    // most of the work, so switch is the right default.
-    std::size_t ip = 0;
-    for (;;) {
-        const Instruction& instruction = bytecode[ip];
-        switch (instruction.opcode) {
-            case Opcode::AdjustCell:
-                tape_.cell() = static_cast<std::uint8_t>(
-                    static_cast<std::uint8_t>(tape_.cell()) +
-                    instruction.operand);
-                ++ip;
-                break;
-            case Opcode::AdjustPointer:
-                if (!tape_.move_by(instruction.operand)) {
-                    return false;
-                }
-                ++ip;
-                break;
-            case Opcode::WriteOutput:
-                out.put(static_cast<char>(tape_.cell()));
-                ++ip;
-                break;
-            case Opcode::ReadInput: {
-                const int byte = in.get();
-                tape_.cell() = (byte == std::char_traits<char>::eof())
-                                   ? std::uint8_t{0}
-                                   : static_cast<std::uint8_t>(byte);
-                ++ip;
-                break;
-            }
-            case Opcode::JumpIfZero:
-                ip = (tape_.cell() == 0)
-                         ? static_cast<std::size_t>(instruction.operand) + 1
-                         : ip + 1;
-                break;
-            case Opcode::JumpIfNonZero:
-                ip = (tape_.cell() != 0)
-                         ? static_cast<std::size_t>(instruction.operand) + 1
-                         : ip + 1;
-                break;
-            case Opcode::Halt:
-                return true;
-        }
-    }
+    return execute(bytecode, tape_, in, out, options);
 }
 
 }  // namespace bflang
