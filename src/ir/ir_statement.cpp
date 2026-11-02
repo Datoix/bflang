@@ -254,6 +254,17 @@ bool LoweringContext::lower_if_with_loops(const Statement& statement) {
     }
 
 [[nodiscard]] bool LoweringContext::lower_print(const Statement& statement) {
+        // A string literal is lowered inline: one `set_immediate` + output per
+        // byte, so there is no string type and no runtime loop.
+        if (statement.expression.kind == ExpressionKind::StringLiteral) {
+            for (const char glyph : statement.expression.text) {
+                emitter.set_immediate(scratch.work0,
+                                      static_cast<std::uint8_t>(glyph));
+                emitter.emit(IrInstruction{IrInstructionKind::OutputCell,
+                                           scratch.work0, 0, 0});
+            }
+            return true;
+        }
         if (!eval_into(statement.expression, scratch.work0)) {
             return false;
         }

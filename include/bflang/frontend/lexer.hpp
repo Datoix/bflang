@@ -32,8 +32,10 @@ private:
     [[nodiscard]] Token make(TokenKind kind, std::size_t begin) const;
     [[nodiscard]] Token lex_ident_or_keyword(std::size_t begin);
     [[nodiscard]] Token lex_number(std::size_t begin);
-    /// `'x'` or `'\n'`-style escapes; parser validates the escape letter.
+    /// `'x'` or `'\n'`-style escapes; the lexer validates and decodes them.
     [[nodiscard]] Token lex_char_literal(std::size_t begin);
+    /// `"…"` with the same escapes as a char literal, decoded into `string_value`.
+    [[nodiscard]] Token lex_string_literal(std::size_t begin);
     /// Skip junk until a closing `'` or line end after a bad character literal.
     void recover_char_literal();
 

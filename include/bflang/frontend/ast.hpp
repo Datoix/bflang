@@ -22,6 +22,7 @@ enum class TypeName {
 enum class ExpressionKind {
     IntegerLiteral,  ///< Decimal literal — also char literals; see `value`.
     CharLiteral,     ///< `'…'` — the byte value is in `value`.
+    StringLiteral,   ///< `"…"` — decoded bytes in `text`; only valid in `print`.
     BoolLiteral,
     Variable,
     Index,         ///< `name[index]` — `left` holds the index expression.
@@ -58,6 +59,8 @@ struct Expression {
     std::uint32_t value = 0;
     bool bool_value = false;
     std::string name;
+    /// Decoded bytes of a `StringLiteral`; escapes were resolved by the lexer.
+    std::string text;
     std::unique_ptr<Expression> left;
     std::unique_ptr<Expression> right;
     std::vector<Expression> elements;
