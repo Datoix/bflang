@@ -27,7 +27,7 @@ Binaries land in `build/src/`:
 ./build/src/bflangbf /tmp/minimal.bf
 ```
 
-Showcase prints ASCII `4` followed by a newline, and leaves the result `4` in tape cell 0.
+Showcase prints `4 done` followed by a newline, and leaves the result `4` in tape cell 0.
 
 ## Test
 

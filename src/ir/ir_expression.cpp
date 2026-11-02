@@ -619,6 +619,9 @@ bool LoweringContext::expression_ok(const Expression& expression) {
         case ExpressionKind::ArrayLiteral:
             emit_error("array literal not allowed here");
             return false;
+        case ExpressionKind::StringLiteral:
+            emit_error("string literal is only valid in print");
+            return false;
         case ExpressionKind::Negate:
         case ExpressionKind::BitNot:
         case ExpressionKind::Not:

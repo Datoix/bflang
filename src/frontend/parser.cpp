@@ -243,6 +243,9 @@ std::optional<Expression> Parser::parse_primary_inner() {
     if (check(TokenKind::CharLiteral)) {
         return parse_char_literal();
     }
+    if (check(TokenKind::StringLiteral)) {
+        return parse_string_literal();
+    }
     if (check(TokenKind::KwTrue) || check(TokenKind::KwFalse)) {
         return parse_bool_literal();
     }
@@ -302,6 +305,14 @@ std::optional<Expression> Parser::parse_char_literal() {
     return Expression{
         .kind = ExpressionKind::CharLiteral,
         .value = literal.char_value,
+    };
+}
+
+std::optional<Expression> Parser::parse_string_literal() {
+    const Token& literal = advance();
+    return Expression{
+        .kind = ExpressionKind::StringLiteral,
+        .text = literal.string_value,
     };
 }
 

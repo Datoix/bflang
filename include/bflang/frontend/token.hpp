@@ -6,6 +6,7 @@
 #include "bflang/common/source_location.hpp"
 
 #include <cstdint>
+#include <string>
 #include <string_view>
 
 namespace bflang {
@@ -16,6 +17,7 @@ enum class TokenKind {
     Ident,
     IntegerLiteral,
     CharLiteral,
+    StringLiteral,
 
     KwFun,
     KwEnd,
@@ -72,6 +74,9 @@ struct Token {
     /// Decoded value of a `CharLiteral`, escapes already resolved by the lexer.
     /// Kept out of `text` so the parser never re-reads token spelling.
     std::uint8_t char_value = 0;
+    /// Decoded bytes of a `StringLiteral`. Owned because escapes make the value
+    /// differ from the source slice.
+    std::string string_value{};
 };
 
 }  // namespace bflang
