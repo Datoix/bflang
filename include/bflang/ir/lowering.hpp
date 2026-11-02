@@ -104,6 +104,11 @@ struct LoweringContext {
                         std::size_t dest);
     [[nodiscard]] std::optional<LocalBinding> lookup_binding(
         const std::string& name);
+    /// Evaluate a runtime index into the 16-bit countdown the scans use.
+    [[nodiscard]] bool load_index_countdown(const Expression& index);
+    /// True when an access needs the 16-bit scan rather than the byte scan.
+    [[nodiscard]] bool index_needs_wide_scan(const Expression& index,
+                                             std::size_t length) const;
     /// Report an error at `current_location`.
     void emit_error(std::string_view message);
 
@@ -117,7 +122,7 @@ struct LoweringContext {
     [[nodiscard]] bool eval_into_as(const Expression& expression,
                                     std::size_t dest_cell, TypeName type);
     /// True when the expression's value occupies two cells.
-    [[nodiscard]] bool holds_uint16(const Expression& expression);
+    [[nodiscard]] bool holds_uint16(const Expression& expression) const;
     void copy_uint16(std::size_t from_cell, std::size_t to_cell);
     void set_uint16_immediate(std::size_t dest_cell, std::uint32_t value);
     /// `dest_cell` pair = byte in `source_cell`, high byte cleared.
@@ -129,6 +134,8 @@ struct LoweringContext {
     void uint16_subtract_into(std::size_t dest_cell, std::size_t source_cell);
     /// `dest_cell` (bool) = dest || flag.
     void or_flag_into(std::size_t flag_cell, std::size_t dest_cell);
+    /// `dest_cell` pair -= 1 (mod 65536).
+    void decrement_uint16(std::size_t dest_cell);
     [[nodiscard]] bool eval_uint16_add_or_sub(const Expression& expression,
                                               std::size_t dest_cell,
                                               bool subtract);

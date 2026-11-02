@@ -446,40 +446,63 @@ bool LoweringContext::eval_bit_not(const Expression& expression,
         return true;
     }
 
-[[nodiscard]] bool LoweringContext::eval_index(const Expression& expression,
-                                  std::size_t dest_cell) {
-        const auto binding = lookup_binding(expression.name);
-        if (!binding) {
+[[nodiscard]] bool LoweringContext::load_index_countdown(const Expression& index) {
+    if (index.kind == ExpressionKind::Index) {
+        // The scans own `index_lo` / `index_hi`, so an index expression that
+        // indexes another array would clobber the countdown mid-scan.
+        emit_error("nested array index is not supported");
+        return false;
+    }
+    // Byte indices zero-extend; uint16 indices copy.
+    return eval_into_as(index, scratch.index_lo, TypeName::Uint16);
+}
+
+bool LoweringContext::index_needs_wide_scan(const Expression& index,
+                                            std::size_t length) const {
+    // A uint16 index needs the wide scan even in a small array; a byte index
+    // only needs it when the array itself exceeds 256 cells.
+    return length > 256 || holds_uint16(index);
+}
+
+bool LoweringContext::eval_index(const Expression& expression,
+                                 std::size_t dest_cell) {
+    const auto binding = lookup_binding(expression.name);
+    if (!binding) {
+        return false;
+    }
+    if (!binding->is_array) {
+        emit_error("index requires an array");
+        return false;
+    }
+    if (!expression.left) {
+        return false;
+    }
+    const Expression& index = *expression.left;
+    if (index.kind == ExpressionKind::Index) {
+        // Both scans own the index scratch cells, so a nested index would
+        // clobber the offset mid-scan.
+        emit_error("nested array index is not supported");
+        return false;
+    }
+    if (is_numeric_literal(index.kind)) {
+        if (index.value >= binding->length) {
+            emit_error("array index out of bounds");
             return false;
         }
-        if (!binding->is_array) {
-            emit_error("index requires an array");
-            return false;
-        }
-        if (!expression.left) {
-            return false;
-        }
-        const Expression& index = *expression.left;
-        if (is_numeric_literal(index.kind)) {
-            if (index.value >= binding->length) {
-                emit_error("array index out of bounds");
-                return false;
-            }
-            emitter.copy_cell(binding->cell + index.value, dest_cell);
-            return true;
-        }
-        if (binding->length > 256) {
-            emit_error("variable index requires array length <= 256");
-            return false;
-        }
-        // Keep index in scratch.zero_probe so we can still clear dest (may be scratch.work0).
+        emitter.copy_cell(binding->cell + index.value, dest_cell);
+        return true;
+    }
+    if (!index_needs_wide_scan(index, binding->length)) {
+        // Cheap path: byte index over a byte-sized array. The index lives in
+        // `zero_probe` so `dest_cell` can still be cleared (it may be `work0`).
         if (!eval_into(index, scratch.zero_probe)) {
             return false;
         }
         emitter.set_immediate(dest_cell, 0);
         for (std::size_t offset = 0; offset < binding->length; ++offset) {
             emitter.copy_cell(scratch.zero_probe, scratch.work1);
-            emitter.set_immediate(scratch.work2, static_cast<std::uint8_t>(offset));
+            emitter.set_immediate(scratch.work2,
+                                  static_cast<std::uint8_t>(offset));
             emitter.subtract_into(scratch.work2, scratch.work1);
             is_zero_into(scratch.work1, scratch.index_flag);
             emitter.go_to(scratch.index_flag);
@@ -491,47 +514,70 @@ bool LoweringContext::eval_bit_not(const Expression& expression,
         }
         return true;
     }
+    if (!load_index_countdown(index)) {
+        return false;
+    }
+    // Wide path: count the index down across the array. The countdown hits zero
+    // exactly at the requested offset, so a runtime index past the end selects
+    // nothing and `dest_cell` stays 0 (out-of-range reads are undefined).
+    // Cost is O(N) instructions per access.
+    emitter.set_immediate(dest_cell, 0);
+    for (std::size_t offset = 0; offset < binding->length; ++offset) {
+        zero_uint16_into(scratch.index_lo, scratch.index_flag);
+        emitter.go_to(scratch.index_flag);
+        emitter.loop_open();
+        emitter.copy_cell(binding->cell + offset, dest_cell);
+        emitter.go_to(scratch.index_flag);
+        emitter.clear();
+        emitter.loop_close();
+        if (offset + 1 < binding->length) {
+            decrement_uint16(scratch.index_lo);
+        }
+    }
+    return true;
+}
 
 [[nodiscard]] bool LoweringContext::store_index(const std::string& name,
-                                   const Expression& index,
-                                   const Expression& value) {
-        const auto binding = lookup_binding(name);
-        if (!binding) {
+                                  const Expression& index,
+                                  const Expression& value) {
+    const auto binding = lookup_binding(name);
+    if (!binding) {
+        return false;
+    }
+    if (!binding->is_array) {
+        emit_error("index requires an array");
+        return false;
+    }
+    if (!binding->is_mutable) {
+        emit_error("cannot assign to immutable variable");
+        return false;
+    }
+    // The value gets its own cell: `copy_temp` belongs to CopyCell, and the
+    // index scans reuse `work1` / `work2`.
+    if (!eval_into(value, scratch.work0)) {
+        return false;
+    }
+    if (index.kind == ExpressionKind::Index) {
+        emit_error("nested array index is not supported");
+        return false;
+    }
+    if (is_numeric_literal(index.kind)) {
+        if (index.value >= binding->length) {
+            emit_error("array index out of bounds");
             return false;
         }
-        if (!binding->is_array) {
-            emit_error("index requires an array");
-            return false;
-        }
-        if (!binding->is_mutable) {
-            emit_error("cannot assign to immutable variable");
-            return false;
-        }
-        // Value goes in scratch.work0 — scratch.copy_temp is the CopyCell temporary.
-        if (!eval_into(value, scratch.work0)) {
-            return false;
-        }
-        if (is_numeric_literal(index.kind)) {
-            if (index.value >= binding->length) {
-                emit_error("array index out of bounds");
-                return false;
-            }
-            emitter.copy_cell(scratch.work0, binding->cell + index.value);
-            return true;
-        }
-        if (binding->length > 256) {
-            emit_error("variable index requires array length <= 256");
-            return false;
-        }
-        // Park the value in its own cell: `copy_temp` belongs to CopyCell and
-        // `condition_cell` may be live in a loop body.
-        emitter.copy_cell(scratch.work0, scratch.index_value);
+        emitter.copy_cell(scratch.work0, binding->cell + index.value);
+        return true;
+    }
+    emitter.copy_cell(scratch.work0, scratch.index_value);
+    if (!index_needs_wide_scan(index, binding->length)) {
         if (!eval_into(index, scratch.zero_probe)) {
             return false;
         }
         for (std::size_t offset = 0; offset < binding->length; ++offset) {
             emitter.copy_cell(scratch.zero_probe, scratch.work1);
-            emitter.set_immediate(scratch.work2, static_cast<std::uint8_t>(offset));
+            emitter.set_immediate(scratch.work2,
+                                  static_cast<std::uint8_t>(offset));
             emitter.subtract_into(scratch.work2, scratch.work1);
             is_zero_into(scratch.work1, scratch.index_flag);
             emitter.go_to(scratch.index_flag);
@@ -543,6 +589,23 @@ bool LoweringContext::eval_bit_not(const Expression& expression,
         }
         return true;
     }
+    if (!load_index_countdown(index)) {
+        return false;
+    }
+    for (std::size_t offset = 0; offset < binding->length; ++offset) {
+        zero_uint16_into(scratch.index_lo, scratch.index_flag);
+        emitter.go_to(scratch.index_flag);
+        emitter.loop_open();
+        emitter.copy_cell(scratch.index_value, binding->cell + offset);
+        emitter.go_to(scratch.index_flag);
+        emitter.clear();
+        emitter.loop_close();
+        if (offset + 1 < binding->length) {
+            decrement_uint16(scratch.index_lo);
+        }
+    }
+    return true;
+}
 
 bool LoweringContext::expression_ok(const Expression& expression) {
     switch (expression.kind) {

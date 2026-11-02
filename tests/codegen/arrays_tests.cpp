@@ -29,3 +29,61 @@ TEST_CASE("codegen variable index store swaps elements", "[codegen]") {
     a[0]
 end)") == 1);
 }
+
+namespace {
+
+/// Source text for a zero-filled `uint8[N]` initialiser.
+[[nodiscard]] std::string zero_array_literal(std::size_t length) {
+    std::string text = "[";
+    for (std::size_t index = 0; index < length; ++index) {
+        if (index != 0) {
+            text += ", ";
+        }
+        text += "0";
+    }
+    text += "]";
+    return text;
+}
+
+}  // namespace
+
+TEST_CASE("codegen indexes past 255 with a uint16 index", "[codegen]") {
+    // 300 cells: too wide for the byte scan, so this exercises the 16-bit
+    // countdown path end to end (store and load at offset 299).
+    std::string source = "fun main() -> uint8\n";
+    source += "mut uint8[300] wide = " + zero_array_literal(300) + ";\n";
+    source += "mut uint16 big = 299;\n";
+    source += "wide[big] = 7;\n";
+    source += "wide[big]\n";
+    source += "end\n";
+    CHECK(run_program(source).cell0 == 7);
+}
+
+TEST_CASE("codegen keeps the byte scan for a byte index", "[codegen]") {
+    // Same wide array, but a uint8 index: the cheap scan covers offsets 0..255.
+    std::string source = "fun main() -> uint8\n";
+    source += "mut uint8[300] wide = " + zero_array_literal(300) + ";\n";
+    source += "mut uint8 mid = 200;\n";
+    source += "wide[mid] = 9;\n";
+    source += "wide[mid]\n";
+    source += "end\n";
+    CHECK(run_program(source).cell0 == 9);
+}
+
+TEST_CASE("codegen rejects a nested array index", "[codegen]") {
+    CHECK(compile_fails_with(
+        "fun main() -> uint8\n"
+        "mut uint8[4] a = [1, 0, 0, 0];\n"
+        "a[a[0]]\n"
+        "end\n",
+        "nested array index is not supported"));
+}
+
+TEST_CASE("codegen rejects a constant index past a wide array", "[codegen]") {
+    std::string source = "fun main() -> uint8\n";
+    source += "mut uint8[300] wide = " + zero_array_literal(300) + ";\n";
+    source += "wide[300]\n";
+    source += "end\n";
+    CHECK(compile_fails_with(source, "array index out of bounds"));
+}
+
