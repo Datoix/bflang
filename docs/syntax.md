@@ -77,6 +77,11 @@ cmake --build build
 ./build/src/bflangbf /tmp/minimal.bf
 ```
 
+`bflangbf` options: `--max-steps N` stops a runaway program after `N`
+bytecode instructions (a run of `++++` counts once), and `--stats` reports the
+step count on stderr so stdout stays the program's own output. Both exist
+because a slow program and a spinning one look identical otherwise.
+
 Compiler IR (AST → tape ops): see [`ir.md`](ir.md).
 
 ### Not yet

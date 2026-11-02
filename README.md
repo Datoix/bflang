@@ -18,7 +18,8 @@ cmake --build build
 Binaries land in `build/src/`:
 
 - `bflangc` — compile `.bfl` → Brainfuck on stdout
-- `bflangbf` — run a `.bf` file (stdin/stdout)
+- `bflangbf` — run a `.bf` file (stdin/stdout); `--max-steps N` for a step
+  budget, `--stats` for the step count on stderr
 
 ## Run an example
 
@@ -34,6 +35,12 @@ Showcase prints `4 done` followed by a newline, and leaves the result `4` in tap
 ```bash
 ctest --test-dir build --output-on-failure
 ```
+
+## Size budget
+
+`codegen/size_tests.cpp` pins how many Brainfuck bytes a dynamic array index
+costs per element. A scan over the array is expected — Brainfuck has no
+data-dependent jump — but the constant and any superlinear term are not.
 
 ## Layout
 
