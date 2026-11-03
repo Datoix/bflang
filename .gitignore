@@ -24,4 +24,5 @@ _deps/
 a.out
 
 # VSCode Counter
+.VSCodeCounter/
 .vscodecounter/
